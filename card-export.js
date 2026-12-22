@@ -1,0 +1,451 @@
+// PNG kart, WhatsApp metni, A4 resmi imza föyü, güncel nöbet çizelgesi ve Excel raporu üretici.
+import { DAY_NAMES, formatDateTr, formatPeriodsRange } from './core.js';
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, maxW) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+  const lines = [];
+  let cur = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const next = cur + ' ' + words[i];
+    if (ctx.measureText(next).width <= maxW) cur = next;
+    else { lines.push(cur); cur = words[i]; }
+  }
+  lines.push(cur);
+  return lines;
+}
+
+export function sortAssignments(list, sortKey = 'period', dir = 'asc') {
+  const copy = [...(list || [])];
+  const mult = dir === 'desc' ? -1 : 1;
+  copy.sort((a, b) => {
+    if (sortKey === 'name') {
+      return mult * ((a.assigned_teacher_name || '').localeCompare(b.assigned_teacher_name || '', 'tr') || a.period - b.period);
+    }
+    if (sortKey === 'class') {
+      return mult * ((a.class_name || '').localeCompare(b.class_name || '', 'tr', { numeric: true }) || a.period - b.period);
+    }
+    return mult * (a.period - b.period || (a.class_name || '').localeCompare(b.class_name || '', 'tr', { numeric: true }) || (a.assigned_teacher_name || '').localeCompare(b.assigned_teacher_name || '', 'tr'));
+  });
+  return copy;
+}
+
+// 2x Retina WhatsApp / Pano PNG Kartı
+export function renderAssignmentCardCanvas(dayData, opts = {}) {
+  const scale = opts.scale || 2;
+  const W = 720;
+  const pad = 28;
+  const color = opts.color || dayData.org?.settings?.cardColor || '#1b7f4b';
+  const showDuty = opts.showDutyChanges ?? dayData.org?.settings?.showDutyChangesOnCard ?? true;
+  const showPeriods = opts.showLeavePeriods ?? dayData.org?.settings?.showLeavePeriodsOnCard ?? true;
+  const rows = sortAssignments(dayData.activeAssignments || [], opts.sortKey || 'period', opts.sortDir || 'asc');
+  const absent = dayData.absentTeachers || [];
+  const dutySubs = showDuty ? (dayData.dutySubstitutions || []) : [];
+
+  const fontFam = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+  const measure = document.createElement('canvas').getContext('2d');
+
+  // Dinamik satır yükseklikleri hesapla
+  const rowFont = `500 22px ${fontFam}`;
+  const hdrFont = `700 22px ${fontFam}`;
+  const titleFont = `700 26px ${fontFam}`;
+  const colNameW = 360;
+  const absNameW = 320;
+  const absReasonW = 260;
+
+  measure.font = rowFont;
+  const lessonHeights = rows.map(r => Math.max(46, wrapText(measure, r.assigned_teacher_name, colNameW).length * 29 + 16));
+  const dutyHeights = dutySubs.map(d => Math.max(44, wrapText(measure, `${d.location} → ${d.substitute_teacher_name}`, W - 120).length * 28 + 16));
+  const absentHeights = absent.map(a => {
+    const label = (!a.fullDay && showPeriods) ? `${a.name} (${formatPeriodsRange(a.periods)})` : a.name;
+    const nl = wrapText(measure, label, absNameW).length;
+    const rl = wrapText(measure, a.reason, absReasonW).length;
+    return Math.max(42, Math.max(nl, rl) * 28 + 14);
+  });
+
+  const bannerH = 68;
+  const cardTop = bannerH + 22;
+  let innerY = 24;
+  innerY += 46; // tablo başlık
+  innerY += rows.length ? lessonHeights.reduce((s, h) => s + h, 0) : 56;
+  if (dutySubs.length) {
+    innerY += 22 + 46 + 12 + dutyHeights.reduce((s, h) => s + h, 0);
+  }
+  innerY += 22 + 46 + 14; // GELEMEYENLER bandı
+  innerY += absent.length ? absentHeights.reduce((s, h) => s + h, 0) : 50;
+  innerY += 26;
+
+  const schoolFooterH = 38;
+  const H = cardTop + innerY + 24 + schoolFooterH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // Arka plan
+  ctx.fillStyle = '#f8f9fb';
+  ctx.fillRect(0, 0, W, H);
+
+  // Üst yeşil başlık bandı
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.12)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = color;
+  roundRect(ctx, 18, 12, W - 36, bannerH - 8, 10);
+  ctx.fill();
+  ctx.restore();
+
+  const dateLabel = formatDateTr(dayData.date).card;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = titleFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${dateLabel} Günü Görevlendirilenler`, W / 2, 12 + (bannerH - 8) / 2 + 1);
+
+  // Beyaz ana kart
+  const cardX = pad;
+  const cardW = W - pad * 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(20,30,50,0.08)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, cardX, cardTop, cardW, innerY, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#e5e8ef';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Tablo başlıkları
+  let y = cardTop + 26;
+  const xName = cardX + 34;
+  const xPeriod = cardX + 430;
+  const xClass = cardX + 558;
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = hdrFont;
+  ctx.fillStyle = '#9f1d2e';
+  const arrowName = opts.sortKey === 'name' ? (opts.sortDir === 'desc' ? '↓ ' : '↑ ') : '';
+  const arrowPeriod = opts.sortKey === 'period' ? (opts.sortDir === 'desc' ? '↓ ' : '↑ ') : '';
+  const arrowClass = opts.sortKey === 'class' ? (opts.sortDir === 'desc' ? '↓ ' : '↑ ') : '';
+
+  const drawUnderlineText = (txt, x, yc, align = 'left') => {
+    ctx.textAlign = align;
+    ctx.fillText(txt, x, yc);
+    const w = ctx.measureText(txt).width;
+    const sx = align === 'center' ? x - w / 2 : x;
+    ctx.beginPath();
+    ctx.moveTo(sx, yc + 13);
+    ctx.lineTo(sx + w, yc + 13);
+    ctx.strokeStyle = '#9f1d2e';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  };
+
+  drawUnderlineText(`${arrowName}Görevli İsmi`, xName, y + 14, 'left');
+  drawUnderlineText(`${arrowPeriod}Ders`, xPeriod, y + 14, 'center');
+  drawUnderlineText(`${arrowClass}Sınıf`, xClass, y + 14, 'center');
+  y += 46;
+
+  // Görevlendirme satırları
+  ctx.font = rowFont;
+  if (!rows.length) {
+    ctx.fillStyle = '#6b7280';
+    ctx.textAlign = 'center';
+    ctx.fillText('Bu gün için görevlendirme bulunmuyor.', W / 2, y + 26);
+    y += 56;
+  } else {
+    rows.forEach((r, idx) => {
+      const h = lessonHeights[idx];
+      if (idx % 2 === 1) {
+        ctx.fillStyle = 'rgba(243,245,248,0.65)';
+        ctx.fillRect(cardX + 16, y, cardW - 32, h);
+      }
+      const lines = wrapText(ctx, r.assigned_teacher_name, colNameW);
+      ctx.fillStyle = '#1f2937';
+      ctx.textAlign = 'left';
+      lines.forEach((ln, li) => {
+        ctx.fillText(ln, xName, y + (h / 2) + (li - (lines.length - 1) / 2) * 26);
+      });
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#111827';
+      ctx.fillText(String(r.period), xPeriod, y + h / 2);
+      ctx.fillStyle = '#374151';
+      ctx.fillText(String(r.class_name || ''), xClass, y + h / 2);
+      y += h;
+    });
+  }
+
+  // Nöbet değişiklikleri bandı
+  if (dutySubs.length) {
+    y += 18;
+    ctx.fillStyle = '#214d7c';
+    ctx.fillRect(cardX + 26, y, cardW - 52, 42);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 22px ${fontFam}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('NÖBET DEĞİŞİKLİKLERİ', W / 2, y + 22);
+    y += 50;
+    ctx.font = `500 20px ${fontFam}`;
+    dutySubs.forEach((d, idx) => {
+      const h = dutyHeights[idx];
+      const txt = `${d.location}: ${d.substitute_teacher_name} (${d.absent_teacher_name} yerine)`;
+      const lines = wrapText(ctx, txt, cardW - 72);
+      ctx.fillStyle = '#1f2937';
+      ctx.textAlign = 'left';
+      lines.forEach((ln, li) => {
+        ctx.fillText(ln, xName, y + (h / 2) + (li - (lines.length - 1) / 2) * 24);
+      });
+      y += h;
+    });
+  }
+
+  // GELEMEYENLER bandı
+  y += 18;
+  ctx.fillStyle = color;
+  ctx.fillRect(cardX + 26, y, cardW - 52, 44);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 24px ${fontFam}`;
+  ctx.textAlign = 'center';
+  const glText = 'GELEMEYENLER';
+  ctx.fillText(glText, W / 2, y + 23);
+  const gw = ctx.measureText(glText).width;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - gw / 2, y + 36);
+  ctx.lineTo(W / 2 + gw / 2, y + 36);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  y += 56;
+
+  // Gelemeyenler satırları
+  ctx.font = rowFont;
+  if (!absent.length) {
+    ctx.fillStyle = '#6b7280';
+    ctx.textAlign = 'center';
+    ctx.fillText('Gelemeyen öğretmen bulunmuyor.', W / 2, y + 22);
+    y += 50;
+  } else {
+    absent.forEach((a, idx) => {
+      const h = absentHeights[idx];
+      const label = (!a.fullDay && showPeriods) ? `${a.name} (${formatPeriodsRange(a.periods)})` : a.name;
+      const nLines = wrapText(ctx, label, absNameW);
+      const rLines = wrapText(ctx, a.reason, absReasonW);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1f2937';
+      nLines.forEach((ln, li) => ctx.fillText(ln, xName, y + (h / 2) + (li - (nLines.length - 1) / 2) * 26));
+      ctx.fillStyle = '#374151';
+      rLines.forEach((ln, li) => ctx.fillText(ln, cardX + 372, y + (h / 2) + (li - (rLines.length - 1) / 2) * 26));
+      y += h;
+    });
+  }
+
+  // Alt okul adı
+  ctx.fillStyle = '#6b7280';
+  ctx.font = `600 15px ${fontFam}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(dayData.org?.name || 'DersNöbet', W / 2, H - 22);
+
+  return canvas;
+}
+
+export async function downloadOrShareCard(dayData, opts = {}, mode = 'download') {
+  const canvas = renderAssignmentCardCanvas(dayData, opts);
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+  const fname = `gorevlendirme-${dayData.date}.png`;
+  if (mode === 'share' && navigator.canShare) {
+    const file = new File([blob], fname, { type: 'image/png' });
+    if (navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: `${formatDateTr(dayData.date).card} Görevlendirme` });
+      return { shared: true };
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { downloaded: true };
+}
+
+export function formatWhatsAppText(dayData, opts = {}) {
+  const dateLabel = formatDateTr(dayData.date).card;
+  const rows = sortAssignments(dayData.activeAssignments || [], opts.sortKey || 'period', opts.sortDir || 'asc');
+  const lines = [`*${dateLabel} Günü Görevlendirilenler*`];
+  if (dayData.org?.name) lines.push(dayData.org.name);
+  lines.push('');
+  if (rows.length) {
+    for (const r of rows) {
+      lines.push(`• ${r.period}. ders | *${r.class_name}* → ${r.assigned_teacher_name}`);
+    }
+  } else {
+    lines.push('• Görevlendirme bulunmuyor.');
+  }
+  if (dayData.dutySubstitutions?.length) {
+    lines.push('', '*NÖBET DEĞİŞİKLİKLERİ*');
+    for (const d of dayData.dutySubstitutions) {
+      lines.push(`• ${d.location}: *${d.substitute_teacher_name}* (${d.absent_teacher_name} yerine)`);
+    }
+  }
+  lines.push('', '*GELEMEYENLER*');
+  if (dayData.absentTeachers?.length) {
+    for (const a of dayData.absentTeachers) {
+      const pTxt = !a.fullDay ? ` (${formatPeriodsRange(a.periods)})` : '';
+      lines.push(`• ${a.name}${pTxt} — ${a.reason}`);
+    }
+  } else {
+    lines.push('• Yok');
+  }
+  return lines.join('\n');
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function openPrintDoc(html) {
+  const w = window.open('', '_blank', 'width=900,height=700');
+  if (!w) return alert('Yazdırma penceresi açılamadı. Tarayıcı açılır pencere engelleyicisini kontrol edin.');
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 250);
+}
+
+// Resmi A4 Günlük Görevlendirme Tebliğ / İmza Föyü
+export function printOfficialSheet(dayData) {
+  const org = dayData.org || {};
+  const dInfo = formatDateTr(dayData.date);
+  const rows = sortAssignments(dayData.activeAssignments || [], 'period', 'asc');
+  const dutySubs = dayData.dutySubstitutions || [];
+  const absent = dayData.absentTeachers || [];
+
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Görevlendirme İmza Föyü - ${esc(dayData.date)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 11pt; }
+    .head { text-align: center; line-height: 1.35; margin-bottom: 14px; font-weight: bold; }
+    .meta { display: flex; justify-content: space-between; margin: 10px 0; font-size: 10.5pt; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; }
+    th, td { border: 1px solid #222; padding: 6px 8px; text-align: left; }
+    th { background: #efefef; font-size: 10pt; }
+    h3 { font-size: 11pt; margin: 16px 0 6px; }
+    .sign { margin-top: 34px; display: flex; justify-content: flex-end; }
+    .sign > div { text-align: center; min-width: 220px; }
+  </style></head><body>
+  <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>GÜNLÜK BOŞ DERS GÖREVLENDİRME VE TEBLİĞ ÇİZELGESİ</div>
+  <div class="meta"><span><strong>Tarih:</strong> ${esc(dInfo.full)}</span><span><strong>Toplam Görev:</strong> ${rows.length} ders saati</span></div>
+  <table>
+    <thead><tr><th style="width:36px">S.No</th><th style="width:52px">Ders</th><th style="width:70px">Sınıf</th><th>Görevlendirilen Öğretmen</th><th>Gelmeyen Öğretmen / Nedeni</th><th style="width:120px">İmza</th></tr></thead>
+    <tbody>
+      ${rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.period)}.</td><td>${esc(r.class_name)}</td><td>${esc(r.assigned_teacher_name)}</td><td>${esc(r.absent_teacher_name)} (${esc(r.absent_reason || 'İzinli')})</td><td>&nbsp;</td></tr>`).join('') : '<tr><td colspan="6" style="text-align:center">Görevlendirme bulunmuyor.</td></tr>'}
+    </tbody>
+  </table>
+  ${dutySubs.length ? `<h3>Yedek Nöbet Görevlendirmeleri</h3><table><thead><tr><th>Nöbet Yeri</th><th>Asıl Nöbetçi</th><th>Görevlendirilen Yedek Nöbetçi</th><th style="width:120px">İmza</th></tr></thead><tbody>${dutySubs.map(d => `<tr><td>${esc(d.location)}</td><td>${esc(d.absent_teacher_name)}</td><td>${esc(d.substitute_teacher_name)}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table>` : ''}
+  <h3>Gelmeyen Öğretmenler</h3>
+  <table><thead><tr><th>Adı Soyadı</th><th>Süre</th><th>Nedeni</th></tr></thead><tbody>
+    ${absent.length ? absent.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.periodsLabel)}</td><td>${esc(a.reason)}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center">Gelemeyen öğretmen yok.</td></tr>'}
+  </tbody></table>
+  <p style="font-size:10pt">Yukarıda belirtilen tarih ve ders saatlerinde görevlendirilen öğretmenlerin ilgili sınıflara derse girmeleri hususunda gereğini rica ederim.</p>
+  <div class="sign"><div>${esc(dInfo.full.split(' ')[0])}<br><strong>${esc(org.principal || 'Okul Müdürü')}</strong><br>Okul Müdürü</div></div>
+  </body></html>`;
+  openPrintDoc(html);
+}
+
+// A4 Güncel Günlük Nöbet Çizelgesi
+export function printDutyRoster(dayData) {
+  const org = dayData.org || {};
+  const dInfo = formatDateTr(dayData.date);
+  const roster = dayData.dayDutyRoster || [];
+  const grouped = new Map();
+  for (const r of roster) {
+    if (!grouped.has(r.location)) grouped.set(r.location, []);
+    grouped.get(r.location).push(r);
+  }
+  const rowsHtml = [...grouped.entries()].map(([loc, items]) => `<tr>
+    <td><strong>${esc(loc)}</strong></td>
+    <td>${items.map(it => it.absent ? `<span style="text-decoration:line-through;color:#888">${esc(it.teacher_name)}</span> (${esc(it.reason || 'İzinli')})` : esc(it.teacher_name)).join('<br>')}</td>
+    <td>${items.filter(it => it.absent).map(it => it.substitute_teacher_name ? `<strong>${esc(it.substitute_teacher_name)}</strong>` : '<span style="color:#c00">Atanmadı</span>').join('<br>') || '—'}</td>
+  </tr>`).join('');
+
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Günlük Nöbet Çizelgesi - ${esc(dayData.date)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 11pt; }
+    .head { text-align: center; line-height: 1.35; margin-bottom: 14px; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+    th, td { border: 1px solid #222; padding: 8px; text-align: left; vertical-align: top; }
+    th { background: #efefef; }
+    .rules { font-size: 9.5pt; line-height: 1.45; margin-top: 16px; }
+    .sign { margin-top: 28px; display: flex; justify-content: flex-end; }
+    .sign > div { text-align: center; min-width: 220px; }
+  </style></head><body>
+  <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>GÜNCEL NÖBET ÇİZELGESİ (${esc(DAY_NAMES[dayData.day] || '')} — ${esc(dInfo.full.split(' ')[0])})</div>
+  <table>
+    <thead><tr><th style="width:28%">Nöbet Yeri</th><th style="width:38%">Asıl Nöbetçi</th><th style="width:34%">Yedek Görevlendirilen</th></tr></thead>
+    <tbody>${rowsHtml || '<tr><td colspan="3" style="text-align:center">Bu gün için nöbet kaydı bulunmuyor.</td></tr>'}</tbody>
+  </table>
+  <div class="rules"><strong>NÖBETÇİ ÖĞRETMENLERİN GÖREVLERİ:</strong><br>
+  1- Nöbet başlama saatinde okulda bulunmak ve günlük vakit çizelgesini uygulamak.<br>
+  2- Öğretmeni gelmeyen sınıfları okul yönetimine bildirmek ve gerekli nezareti sağlamak.<br>
+  3- Koridor, bahçe, bina temizliği ve güvenlik kontrollerini yürütmek.<br>
+  4- Nöbet sonunda okul nöbet defterine önemli olay ve tedbirleri yazmak.</div>
+  <div class="sign"><div>${esc(dInfo.full.split(' ')[0])}<br><strong>${esc(org.principal || 'Okul Müdürü')}</strong><br>Okul Müdürü</div></div>
+  </body></html>`;
+  openPrintDoc(html);
+}
+
+// Aylık Excel raporu (.xlsx) — vendored SheetJS kullanır
+export function exportMonthlyXlsx(reportData) {
+  const XLSX = globalThis.XLSX;
+  if (!XLSX) return alert('Excel kütüphanesi yüklenemedi.');
+  const wb = XLSX.utils.book_new();
+
+  const summaryRows = (reportData.summary || []).map(r => ({
+    'Öğretmen Adı': r.name,
+    'Branş': r.branch,
+    'Toplam Doldurulan Ders': r.assignedTotal,
+    'Nöbetçi Olarak': r.assignedAsDuty,
+    'Nöbet Dışı Boş Saatte': r.assignedAsFree,
+    'Yedek Nöbet Sayısı': r.dutySubCount,
+    'İzinli Gün': r.absentDays,
+    'İzinli Ders Saati': r.absentLessons,
+    'İzin Türleri': Object.entries(r.absentReasons || {}).map(([k, v]) => `${k} (${v})`).join(', '),
+  }));
+  const ws1 = XLSX.utils.json_to_sheet(summaryRows);
+  XLSX.utils.book_append_sheet(wb, ws1, 'Ogretmen Ozet');
+
+  const detailRows = (reportData.assignments || []).map(a => ({
+    'Tarih': a.date,
+    'Ders Saati': a.period,
+    'Sınıf': a.class_name,
+    'Ders Kodu': a.subject_code,
+    'Görevlendirilen': a.assigned_name,
+    'Görev Türü': a.assigned_role === 'nobetci' ? 'Nöbetçi' : 'Boş Saat',
+    'Gelmeyen Öğretmen': a.absent_name,
+    'Manuel Kilit': a.manual_override ? 'Evet' : 'Hayır',
+  }));
+  const ws2 = XLSX.utils.json_to_sheet(detailRows);
+  XLSX.utils.book_append_sheet(wb, ws2, 'Gunluk Detay');
+
+  XLSX.writeFile(wb, `dersnobet-rapor-${reportData.from}-${reportData.to}.xlsx`);
+}
