@@ -469,7 +469,7 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
   }, [draft.teachers, warnedTeachers]);
 
   return html`<div class="card tight stack" style="background:var(--card2)">
-    <div class="stats">
+    <div class="stats s6">
       <div class="stat"><b>${draft.teachers.length}</b><span>Öğretmen</span></div>
       <div class="stat"><b>${classNames.length}</b><span>Sınıf</span></div>
       <div class="stat"><b>${draft.slots.filter(s => s.class_name).length}</b><span>Ders Hücresi</span></div>
@@ -564,7 +564,7 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
           <button class="sm primary">+ Ekle</button>
         </form>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap desk-only">
         <table>
           <thead><tr><th style="min-width:190px">Ad Soyad</th><th style="min-width:155px">Branş</th><th>Sınıf Ögr.</th><th>Kısaltma</th><th>Saat</th><th>Hariç</th><th></th></tr></thead>
           <tbody>
@@ -594,6 +594,34 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
           </tbody>
         </table>
       </div>
+      <div class="mob-only">
+        ${filteredTeachers.map(t => {
+          const cnt = draft.slots.filter(s => s.teacher_name === t.name && s.class_name).length;
+          const mismatch = t.expectedHours != null && t.expectedHours !== cnt;
+          return html`<div key=${t.id || t.name} class="lesson-card" style=${warnedTeachers.has(t.name) ? 'background:var(--warn2);border-color:var(--warn)' : ''}>
+            <div class="row between" style="gap:8px">
+              <span class="small mute" style="font-weight:700">Öğretmen</span>
+              <span class=${'badge ' + (mismatch ? 'warn' : 'ok')}>${cnt}${t.expectedHours != null ? `/${t.expectedHours}` : ''} saat</span>
+            </div>
+            <input value=${t.name} placeholder="Ad Soyad" onBlur=${e => renameTeacher(t.name, e.target.value)} />
+            <select value=${t.branch || ''} onChange=${e => updateTeacherField(t.name, 'branch', e.target.value)}>
+              <option value="">— Branş Seçin —</option>
+              ${BRANCH_OPTIONS.map(b => html`<option value=${b}>${b}</option>`)}
+            </select>
+            <div class="row" style="gap:8px">
+              <label class="grow">Sınıf Ögr.<input value=${t.homeroom || ''} placeholder="9/A" onInput=${e => updateTeacherField(t.name, 'homeroom', e.target.value)} /></label>
+              <label class="grow">Kısaltma<input value=${t.short_code || ''} placeholder="Kod" onInput=${e => updateTeacherField(t.name, 'short_code', e.target.value)} /></label>
+            </div>
+            <div class="row between">
+              <label class="chk"><input type="checkbox" checked=${!!t.exclude_auto} onChange=${e => updateTeacherField(t.name, 'exclude_auto', e.target.checked)} /> Otomatik hariç</label>
+              <div class="row" style="gap:6px">
+                <button type="button" class="sm" onClick=${() => { setSelTeacherName(t.name); setSchedView('teacher'); setStudioTab('schedule'); }}>Program</button>
+                <button type="button" class="sm danger" onClick=${() => deleteTeacher(t.name)}>Sil</button>
+              </div>
+            </div>
+          </div>`;
+        })}
+      </div>
     </div>`}
 
     ${studioTab === 'schedule' && html`<div class="card stack">
@@ -611,6 +639,7 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
             </select>`}
       </div>
       <div class="small mute">Düzenlemek için herhangi bir hücreye tıklayın. <span class="badge bad">Kırmızı</span> okunamayan, <span class="badge warn">Sarı</span> şüpheli/kontrol gerektiren hücredir.</div>
+      <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
       <div class="table-wrap">
         <table class="grid-schedule">
           <thead><tr><th>Gün</th>${periodList.map(p => html`<th>${p}. Ders</th>`)}</tr></thead>
@@ -644,6 +673,7 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
           <button class="sm primary">+ Yer Ekle</button>
         </form>
       </div>
+      <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
       <div class="table-wrap">
         <table class="grid-schedule">
           <thead><tr>

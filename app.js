@@ -26,6 +26,149 @@ import {
 
 const tl = n => Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' TL';
 
+function waHref(phone, text) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 11 && digits.startsWith('0')) digits = '90' + digits.slice(1);
+  else if (digits.length === 10 && digits.startsWith('5')) digits = '90' + digits;
+  if (digits.length < 10) return '';
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text || '')}`;
+}
+
+function PricingModal({ cfg, onClose, onStartTrial, onOpenLegal }) {
+  const price = cfg?.price ?? 400;
+  const kurumPrice = cfg?.kurumPrice ?? 360;
+  const stopajRate = cfg?.stopaj ?? 0.17;
+  const pct = Math.round(stopajRate * 100);
+  const trialLimit = cfg?.trialLimit ?? 3;
+  const kurumGross = Math.round((kurumPrice / (1 - stopajRate)) * 100) / 100;
+  const kurumStopaj = Math.round((kurumGross - kurumPrice) * 100) / 100;
+  const wa = waHref(cfg?.contact, `Merhaba, DersNöbet yıllık okul lisansı (${tl(price)} / kurum gider pusulalı ${tl(kurumPrice)} net) hakkında bilgi ve IBAN alabilir miyim?`);
+
+  return html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div class="card modal stack">
+      <div class="row between">
+        <div>
+          <h2 style="margin:0">Fiyatlar & Ödeme Yöntemi</h2>
+          <div class="small mute">Gizli ücret yok. Tüm okullar ${trialLimit} ücretsiz deneme hakkıyla başlar.</div>
+        </div>
+        <button type="button" class="sm" onClick=${onClose}>Kapat</button>
+      </div>
+
+      <div class="plans">
+        <div class="plan">
+          <div class="row between"><h3 style="margin:0">Ücretsiz Deneme</h3><span class="badge warn">${trialLimit} hak</span></div>
+          <div class="price-val">0 TL</div>
+          <div class="small mute">Her okula başlangıçta bir kez</div>
+          <ul>
+            <li>${ic('check', 15)} <span>${trialLimit} gerçek görevlendirme hakkı</span></li>
+            <li>${ic('check', 15)} <span>PDF yükleme & inceleme stüdyosu</span></li>
+            <li>${ic('alert', 15)} <span>Çıktılarda DENEME SÜRÜMÜ filigranı</span></li>
+          </ul>
+        </div>
+        <div class="plan featured">
+          <div class="row between"><h3 style="margin:0;color:var(--ok)">Okul Yıllık Lisansı</h3><span class="badge ok">Önerilen</span></div>
+          <div class="price-val ok">${tl(price)} <span class="small mute" style="font-family:inherit;font-weight:500">/ yıl</span></div>
+          <div class="small mute">Okul / OAB gider pusulası ile <b>${tl(kurumPrice)} net</b></div>
+          <ul>
+            <li>${ic('check', 15)} <span>Sınırsız boş ders ve yedek nöbet atama</span></li>
+            <li>${ic('check', 15)} <span>Filigransız PNG kart, WhatsApp, A4 & Excel</span></li>
+            <li>${ic('check', 15)} <span>12 ay tam erişim ve günlük otomatik yedek</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pay-box">
+        <div class="pay-line"><span class="mute">Bireysel (EFT/Havale)</span><b>${tl(price)} (tüm vergiler dahil)</b></div>
+        <div class="pay-line"><span class="mute">Okul / OAB Net</span><b>${tl(kurumPrice)} (hesaba yatan indirimli tutar)</b></div>
+        <div class="pay-line"><span class="mute">Stopaj (%${pct}, GVK md. 18)</span><b>${tl(kurumStopaj)} (kurum vergi dairesine öder)</b></div>
+        <div class="pay-line"><span class="mute">Gider Pusulası Brüt</span><b>${tl(kurumGross)}</b></div>
+        ${cfg?.seller && html`<div class="pay-line"><span class="mute">Satıcı</span><b>${cfg.seller}</b></div>`}
+        ${cfg?.contact && html`<div class="pay-line"><span class="mute">Telefon / WhatsApp</span><b>${cfg.contact}</b></div>`}
+        ${cfg?.email && html`<div class="pay-line"><span class="mute">E-posta</span><b>${cfg.email}</b></div>`}
+      </div>
+
+      <ol class="pay-steps">
+        <li>Ücretsiz hesap açıp PDF ders programınızı ve nöbet çizelgenizi deneyin.</li>
+        <li>Giriş yaptıktan sonra <b>Lisans & Ödeme</b> ekranından bireysel veya okul/OAB seçeneğiyle Havale/EFT bilgilerini alın.</li>
+        <li>Ödemeniz onaylandığında 12 aylık lisansınız ve filigransız tüm çıktılar hemen açılır.</li>
+      </ol>
+
+      <div class="row between">
+        <div class="row">
+          ${wa && html`<a class="btn" href=${wa} target="_blank" rel="noopener">${ic('message', 15)} WhatsApp'tan Sor</a>`}
+          <button type="button" class="sm ghost" onClick=${() => { onClose(); onOpenLegal?.('onbilgi'); }}>Ön Bilgilendirme</button>
+        </div>
+        <div class="row">
+          <button type="button" onClick=${onClose}>Kapat</button>
+          <button type="button" class="primary" onClick=${onStartTrial}>${trialLimit} Ücretsiz Deneme ile Başla</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function HelpModal({ cfg, onClose, onGoImport, onGoLicense }) {
+  const wa = waHref(cfg?.contact, 'Merhaba, DersNöbet kullanımı hakkında desteğe ihtiyacım var.');
+  return html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div class="card modal stack">
+      <div class="row between">
+        <div>
+          <h2 style="margin:0">Nasıl Kullanılır?</h2>
+          <div class="small mute">3 kısa adımda günlük boş ders ve nöbet görevlendirme</div>
+        </div>
+        <button type="button" class="sm" onClick=${onClose}>Kapat</button>
+      </div>
+
+      <div class="roadmap" style="grid-template-columns:1fr">
+        <div class="step-card">
+          <span class="step-circle">1</span>
+          <div>
+            <b>PDF Program & Nöbet Yükleyin</b>
+            <small><b>Program & Nöbet</b> sekmesinden Öğretmen, Sınıf ve Nöbet çizelgesi PDF'lerini yükleyin. Emin olunmayan hücreler kırmızı/sarı ile işaretlenir; kaydetmeden önce düzenleyebilirsiniz.</small>
+          </div>
+        </div>
+        <div class="step-card">
+          <span class="step-circle">2</span>
+          <div>
+            <b>İzinli Öğretmeni Ekleyin</b>
+            <small>Sabah anlık izin için <b>Günlük → + İzin Ekle</b>, ileri tarihli rapor/görev için <b>Planlı İzinler</b> sekmesini kullanın. Tam gün veya belirli ders saatlerini seçebilirsiniz.</small>
+          </div>
+        </div>
+        <div class="step-card">
+          <span class="step-circle">3</span>
+          <div>
+            <b>Otomatik Eşleştirin & Paylaşın</b>
+            <small><b>Otomatik Eşleştir</b> düğmesi nöbetçi öncelikli ve adil dağıtım yapar. Ardından <b>PNG Kart İndir</b>, <b>WhatsApp Metni</b>, <b>A4 İmza Föyü</b> veya <b>Excel</b> çıktısını alın.</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="legend-bar">
+        <span><i class="legend-dot ok"></i><b>Yeşil:</b> Nöbetçi (öncelikli)</span>
+        <span><i class="legend-dot warn"></i><b>Sarı:</b> Okulda Boş</span>
+        <span><i class="legend-dot bad"></i><b>Kırmızı:</b> Açıkta / Atanmadı</span>
+        <span>${ic('lock', 13)}&nbsp;<b>Kilit:</b> Otomatik eşleştirme ve sıfırlamada korunur</span>
+      </div>
+
+      <div class="pay-box">
+        ${cfg?.seller && html`<div class="pay-line"><span class="mute">Satıcı / Destek</span><b>${cfg.seller}</b></div>`}
+        ${cfg?.contact && html`<div class="pay-line"><span class="mute">Telefon / WhatsApp</span><b>${cfg.contact}</b></div>`}
+        ${cfg?.email && html`<div class="pay-line"><span class="mute">E-posta</span><b>${cfg.email}</b></div>`}
+      </div>
+
+      <div class="row between">
+        <div class="row">
+          <button type="button" class="sm" onClick=${() => { onClose(); onGoImport?.(); }}>${ic('upload', 14)} Program & Nöbet</button>
+          <button type="button" class="sm" onClick=${() => { onClose(); onGoLicense?.(); }}>${ic('key', 14)} Lisans & Ödeme</button>
+          ${wa && html`<a class="btn sm" href=${wa} target="_blank" rel="noopener">${ic('message', 14)} WhatsApp</a>`}
+        </div>
+        <button type="button" class="primary" onClick=${onClose}>Anladım</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 let API = '', picking = null;
 const isPages = () => location.hostname.endsWith('github.io');
 const getTok = () => { try { return localStorage.getItem('dn-token') || ''; } catch { return ''; } };
@@ -114,6 +257,7 @@ function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ email: '', password: '', schoolName: '', district: '', principal: '', name: '', kvkk: false });
   const [busy, setBusy] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   async function submit(e) {
@@ -155,6 +299,7 @@ function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
       <div class="login-price">
         <b>Yıllık Okul Lisansı: ${tl(cfg?.price || 400)}</b>
         <span>${cfg?.trialLimit || 3} ücretsiz deneme hakkı (çıktılar filigranlı). Okul / Okul Aile Birliği gider pusulası ile indirimli <b>${tl(cfg?.kurumPrice || 360)}</b> net.</span>
+        <button type="button" class="sm" style="margin-top:10px;background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)" onClick=${() => setShowPricing(true)}>Fiyat & Ödeme Detaylarını Gör →</button>
       </div>
     </div>
 
@@ -186,10 +331,16 @@ function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
           <button class="primary big" style="justify-content:center;width:100%" disabled=${busy}>${busy ? 'Bekleyin...' : (mode === 'login' ? 'Giriş Yap' : 'Denemeyi Başlat')}</button>
         </form>
         <div class="small mute" style="text-align:center">
-          <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('aydinlatma'); }}>KVKK</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Sözleşme</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('onbilgi'); }}>Ön Bilgilendirme & Fiyat</a>
+          <a href="#" onClick=${e => { e.preventDefault(); setShowPricing(true); }}>Fiyatlar & Ödeme</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('aydinlatma'); }}>KVKK</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Sözleşme</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('onbilgi'); }}>Ön Bilgilendirme</a>
         </div>
       </div>
     </div>
+    ${showPricing && html`<${PricingModal}
+      cfg=${cfg}
+      onClose=${() => setShowPricing(false)}
+      onStartTrial=${() => { setShowPricing(false); setMode('register'); }}
+      onOpenLegal=${onOpenLegal}
+    />`}
   </div>`;
 }
 
@@ -322,7 +473,7 @@ function TeacherPicker({ teachers, value, onChange, placeholder = 'Öğretmen ad
 }
 
 // --- ABSENCE EDIT MODAL ---
-function AbsenceEditModal({ absence, periodsPerDay = 8, onClose, onSaved, toast }) {
+function AbsenceEditModal({ absence, periodsPerDay = 8, license, onLicenseChange, onGoLicense, onClose, onSaved, toast }) {
   const initPeriods = parsePeriods(absence.periods);
   const [startDate, setStartDate] = useState(absence.start_date);
   const [endDate, setEndDate] = useState(absence.end_date);
@@ -330,7 +481,7 @@ function AbsenceEditModal({ absence, periodsPerDay = 8, onClose, onSaved, toast 
   const [allDay, setAllDay] = useState(!initPeriods);
   const [periods, setPeriods] = useState(initPeriods || []);
   const [note, setNote] = useState(absence.note || '');
-  const [autoReassign, setAutoReassign] = useState(true);
+  const [autoReassign, setAutoReassign] = useState(license?.status !== 'trial');
   const [busy, setBusy] = useState(false);
 
   const togglePeriod = p => setPeriods(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p].sort((a, b) => a - b));
@@ -365,13 +516,16 @@ function AbsenceEditModal({ absence, periodsPerDay = 8, onClose, onSaved, toast 
         pushRange(absence.start_date, absence.end_date);
         pushRange(startDate, endDate);
         for (const d of seen) {
-          await api(`/api/day/${d}/auto-assign`, { method: 'POST', body: { includeDuties: true } });
+          const r = await api(`/api/day/${d}/auto-assign`, { method: 'POST', body: { includeDuties: true } });
+          if (r?.day?.license) onLicenseChange?.(r.day.license);
         }
       }
       toast(autoReassign ? 'İzin güncellendi ve tekrar eşleştirildi.' : 'İzin güncellendi.', 'ok');
       onSaved(res);
     } catch (err) {
+      if (err?.data?.license) onLicenseChange?.(err.data.license);
       toast(err.message, 'bad');
+      if (err.status === 402) { onClose(); onGoLicense?.(); }
     } finally {
       setBusy(false);
     }
@@ -402,7 +556,7 @@ function AbsenceEditModal({ absence, periodsPerDay = 8, onClose, onSaved, toast 
         </div>`}
       </div>
       <div class="row between">
-        <label class="chk"><input type="checkbox" checked=${autoReassign} onChange=${e => setAutoReassign(e.target.checked)} /> Güncelleyince o günü tekrar otomatik eşleştir</label>
+        <label class="chk"><input type="checkbox" checked=${autoReassign} onChange=${e => setAutoReassign(e.target.checked)} /> Güncelleyince o günü tekrar otomatik eşleştir${license?.status === 'trial' ? ' (her gün 1 deneme hakkı kullanır)' : ''}</label>
         <div class="row">
           <button type="button" onClick=${onClose}>Vazgeç</button>
           <button class="primary" disabled=${busy}>${busy ? 'Kaydediliyor...' : 'Değişiklikleri Kaydet'}</button>
@@ -413,7 +567,7 @@ function AbsenceEditModal({ absence, periodsPerDay = 8, onClose, onSaved, toast 
 }
 
 // --- ABSENCE QUICK FORM ---
-function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = false, onSaved, toast }) {
+function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = false, license, onLicenseChange, onGoLicense, onSaved, toast }) {
   const [teacherId, setTeacherId] = useState('');
   const [startDate, setStartDate] = useState(defaultDate);
   const [endDate, setEndDate] = useState(defaultDate);
@@ -450,6 +604,7 @@ function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = fa
           autoAssign,
         },
       });
+      if (res?.license) onLicenseChange?.(res.license);
       setTeacherId('');
       setNote('');
       setAllDay(true);
@@ -457,7 +612,9 @@ function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = fa
       toast(autoAssign ? 'İzin eklendi ve otomatik eşleştirildi.' : 'İzin kaydedildi.', 'ok');
       onSaved(res);
     } catch (err) {
+      if (err?.data?.license) onLicenseChange?.(err.data.license);
       toast(err.message, 'bad');
+      if (err.status === 402) onGoLicense?.();
     } finally {
       setBusy(false);
     }
@@ -715,6 +872,9 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
         teachers=${teachers}
         defaultDate=${date}
         periodsPerDay=${dayData?.org?.settings?.periodsPerDay || 8}
+        license=${dayData?.license}
+        onLicenseChange=${onLicenseChange}
+        onGoLicense=${onGoLicense}
         onSaved=${() => { setShowAddAbs(false); load(date); }}
         toast=${toast}
       />
@@ -764,6 +924,12 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
               <ul style="margin:4px 0 0;padding-left:18px">${dayData.lockedConflicts.map(c => html`<li>${c}</li>`)}</ul>
             </div>`}
             ${dayData.lessons.length ? html`
+              <div class="legend-bar" style="margin-bottom:10px">
+                <span><i class="legend-dot ok"></i>Nöbetçi (öncelikli)</span>
+                <span><i class="legend-dot warn"></i>Okulda Boş</span>
+                <span><i class="legend-dot bad"></i>Açıkta</span>
+                <span>${ic('lock', 13)}&nbsp;Kilit: otomatik eşleştirmede değişmez</span>
+              </div>
               <div class="table-wrap desk-only">
                 <table>
                   <thead><tr>
@@ -938,6 +1104,9 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
     ${editingAbs && html`<${AbsenceEditModal}
       absence=${editingAbs}
       periodsPerDay=${dayData?.org?.settings?.periodsPerDay || 8}
+      license=${dayData?.license}
+      onLicenseChange=${onLicenseChange}
+      onGoLicense=${onGoLicense}
       onClose=${() => setEditingAbs(null)}
       onSaved=${() => { setEditingAbs(null); load(date); }}
       toast=${toast}
@@ -946,7 +1115,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
 }
 
 // --- PLANNED ABSENCES VIEW ---
-function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
+function AbsencesView({ teachers, periodsPerDay = 8, license, onLicenseChange, onGoLicense, onOpenDate, toast }) {
   const [list, setList] = useState([]);
   const [qStr, setQStr] = useState('');
   const [focusDate, setFocusDate] = useState(todayIso());
@@ -984,7 +1153,7 @@ function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
     </div>
     <div class="card">
       <h2 style="margin-bottom:10px">Yeni İzin Kaydı</h2>
-      <${AbsenceForm} teachers=${teachers} defaultDate=${focusDate} periodsPerDay=${periodsPerDay} allowRange=${true} onSaved=${load} toast=${toast} />
+      <${AbsenceForm} teachers=${teachers} defaultDate=${focusDate} periodsPerDay=${periodsPerDay} allowRange=${true} license=${license} onLicenseChange=${onLicenseChange} onGoLicense=${onGoLicense} onSaved=${load} toast=${toast} />
     </div>
 
     <div class="card tight stack">
@@ -1048,6 +1217,9 @@ function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
     ${editingAbs && html`<${AbsenceEditModal}
       absence=${editingAbs}
       periodsPerDay=${periodsPerDay}
+      license=${license}
+      onLicenseChange=${onLicenseChange}
+      onGoLicense=${onGoLicense}
       onClose=${() => setEditingAbs(null)}
       onSaved=${() => { setEditingAbs(null); load(); }}
       toast=${toast}
@@ -1064,6 +1236,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState('replace');
   const [newTeacher, setNewTeacher] = useState({ name: '', branch: '', homeroom: '' });
+  const [tSearch, setTSearch] = useState('');
   const [selTeacherId, setSelTeacherId] = useState('');
   const [selClass, setSelClass] = useState('');
   const [viewMode, setViewMode] = useState('teacher');
@@ -1215,6 +1388,11 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
   const activeTeacherId = +(selTeacherId || schoolData.teachers[0]?.id || 0);
   const activeTeacherName = schoolData.teachers.find(t => t.id === activeTeacherId)?.name || '';
   const activeClass = selClass || schoolData.classNames[0] || '';
+  const filteredTeachers = useMemo(() => {
+    const q = normTr(tSearch);
+    if (!q) return schoolData.teachers;
+    return schoolData.teachers.filter(t => normTr(`${t.name} ${t.branch || ''} ${t.homeroom || ''}`).includes(q));
+  }, [schoolData.teachers, tSearch]);
 
   return html`<div class="stack">
     <div class="page-head">
@@ -1277,17 +1455,22 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
     </div>`}
 
     ${sub === 'teachers' && html`<div class="card stack">
-      <form class="row" onSubmit=${addTeacher}>
-        <input class="grow" required placeholder="Ad Soyad" value=${newTeacher.name} onInput=${e => setNewTeacher(x => ({ ...x, name: e.target.value }))} />
-        <input class="grow" placeholder="Branş" value=${newTeacher.branch} onInput=${e => setNewTeacher(x => ({ ...x, branch: e.target.value }))} />
-        <input class="grow" placeholder="Sınıf Ögr." value=${newTeacher.homeroom} onInput=${e => setNewTeacher(x => ({ ...x, homeroom: e.target.value }))} />
-        <button class="primary">+ Ekle</button>
+      <form class="stack" onSubmit=${addTeacher}>
+        <div class="fields">
+          <label>Ad Soyad<input required placeholder="Örn: Ayşe Yılmaz" value=${newTeacher.name} onInput=${e => setNewTeacher(x => ({ ...x, name: e.target.value }))} /></label>
+          <label>Branş<input placeholder="Örn: Matematik" value=${newTeacher.branch} onInput=${e => setNewTeacher(x => ({ ...x, branch: e.target.value }))} /></label>
+          <label>Sınıf Ögr.<input placeholder="Örn: 9/A" value=${newTeacher.homeroom} onInput=${e => setNewTeacher(x => ({ ...x, homeroom: e.target.value }))} /></label>
+        </div>
+        <div class="row between">
+          <input class="grow" style="max-width:280px" placeholder="Öğretmen, branş veya sınıf ara..." value=${tSearch} onInput=${e => setTSearch(e.target.value)} />
+          <button class="primary">${ic('plus', 15)} Öğretmen Ekle</button>
+        </div>
       </form>
-      <div class="table-wrap">
+      <div class="table-wrap desk-only">
         <table>
           <thead><tr><th>Ad Soyad</th><th>Branş</th><th>Sınıf</th><th>Nöbet</th><th>Haftalık Ders</th><th>Otomatik Hariç</th><th></th></tr></thead>
           <tbody>
-            ${schoolData.teachers.map(t => {
+            ${filteredTeachers.length ? filteredTeachers.map(t => {
               const hs = schoolData.slots.filter(s => s.teacher_id === t.id).length;
               const td = schoolData.duties.filter(d => d.teacher_id === t.id).map(d => `${DAY_NAMES[d.day].slice(0, 3)} ${d.location}`).join(', ');
               return html`<tr key=${t.id}>
@@ -1302,9 +1485,30 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
                   <button class="sm danger" onClick=${() => deleteTeacher(t)}>Sil</button>
                 </td>
               </tr>`;
-            })}
+            }) : html`<tr><td colspan="7" class="mute" style="text-align:center;padding:14px">Eşleşen öğretmen yok.</td></tr>`}
           </tbody>
         </table>
+      </div>
+      <div class="mob-only">
+        ${filteredTeachers.length ? filteredTeachers.map(t => {
+          const hs = schoolData.slots.filter(s => s.teacher_id === t.id).length;
+          const td = schoolData.duties.filter(d => d.teacher_id === t.id).map(d => `${DAY_NAMES[d.day].slice(0, 3)} ${d.location}`).join(', ');
+          return html`<div key=${t.id} class="lesson-card">
+            <div class="row between">
+              <b>${t.name}</b>
+              <span class="badge ok">${hs} ders</span>
+            </div>
+            <div class="small mute">${[t.branch || 'Branş yok', t.homeroom ? `Sınıf: ${t.homeroom}` : ''].filter(Boolean).join(' · ')}</div>
+            ${td && html`<div class="small"><b>Nöbet:</b> ${td}</div>`}
+            <div class="row between">
+              <label class="chk"><input type="checkbox" checked=${!!t.exclude_auto} onChange=${() => toggleExclude(t)} /> Otomatik hariç</label>
+              <div class="row" style="gap:6px">
+                <button class="sm" onClick=${() => setEditingTeacher({ ...t })}>Düzenle</button>
+                <button class="sm danger" onClick=${() => deleteTeacher(t)}>Sil</button>
+              </div>
+            </div>
+          </div>`;
+        }) : html`<div class="small mute" style="text-align:center;padding:12px">Eşleşen öğretmen yok.</div>`}
       </div>
     </div>`}
 
@@ -1324,6 +1528,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
         }
       </div>
       <div class="small mute">Öğretmen görünümünde herhangi bir hücreye tıklayarak dersi düzenleyebilir veya silebilirsiniz.</div>
+      <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
       <div class="table-wrap">
         <table class="grid-schedule">
           <thead><tr><th>Gün</th>${Array.from({ length: Math.max(6, schoolData.org?.settings?.periodsPerDay || 8, ...schoolData.slots.map(s => +s.period || 0)) }, (_, i) => i + 1).map(p => html`<th>${p}. Ders</th>`)}</tr></thead>
@@ -1353,6 +1558,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
 
     ${sub === 'duties' && html`<div class="card stack">
       <div class="small mute">Bir hücreye tıklayarak o gün/yerdeki nöbetçi öğretmenleri güncelleyebilirsiniz.</div>
+      <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
       <div class="table-wrap">
         <table class="grid-schedule">
           <thead><tr><th>Gün</th>${schoolData.locations.map(loc => html`<th>${loc}</th>`)}</tr></thead>
@@ -1469,7 +1675,7 @@ function ReportsView({ toast }) {
     </div>
 
     ${data && html`
-      <div class="stats">
+      <div class="stats s3">
         <div class="stat"><b>${data.totals.totalAssignedLessons}</b><span>Toplam Doldurulan Ders</span></div>
         <div class="stat"><b>${data.totals.totalDutySubs}</b><span>Yedek Nöbet Görevi</span></div>
         <div class="stat"><b>${data.totals.totalAbsenceRecords}</b><span>İzin Kaydı</span></div>
@@ -1477,7 +1683,7 @@ function ReportsView({ toast }) {
 
       <div class="card tight">
         <h3 style="margin-bottom:8px">Öğretmen Bazlı Adalet & Ek Ders Özeti</h3>
-        <div class="table-wrap">
+        <div class="table-wrap desk-only">
           <table>
             <thead><tr><th>Öğretmen</th><th>Branş</th><th>Doldurulan Ders</th><th>Dağılım</th><th>Nöbetçi / Boş</th><th>Yedek Nöbet</th><th>İzin (Gün / Ders)</th></tr></thead>
             <tbody>
@@ -1493,11 +1699,22 @@ function ReportsView({ toast }) {
             </tbody>
           </table>
         </div>
+        <div class="mob-only">
+          ${data.summary.length ? data.summary.map(r => html`<div key=${r.teacher_id} class="lesson-card">
+            <div class="row between">
+              <div><b>${r.name}</b>${r.branch && html` <span class="small mute">· ${r.branch}</span>`}</div>
+              <span class="badge ok">${r.assignedTotal} ders</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style=${{ width: `${(r.assignedTotal / maxLoad) * 100}%` }}></div></div>
+            <div class="small mono mute">Nöbetçi: ${r.assignedAsDuty} · Boş: ${r.assignedAsFree} · Yedek Nöbet: ${r.dutySubCount}</div>
+            <div class="small mono mute">İzin: ${r.absentDays} gün / ${r.absentLessons} ders</div>
+          </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Bu ay özet verisi yok.</div>`}
+        </div>
       </div>
 
       <div class="card tight">
         <h3 style="margin-bottom:8px">Günlük Görevlendirme Dökümü (${data.assignments.length})</h3>
-        <div class="table-wrap">
+        <div class="table-wrap desk-only">
           <table>
             <thead><tr><th>Tarih</th><th>Ders</th><th>Sınıf</th><th>Görevlendirilen</th><th>Tür</th><th>Gelmeyen</th></tr></thead>
             <tbody>
@@ -1511,6 +1728,16 @@ function ReportsView({ toast }) {
               </tr>`) : html`<tr><td colspan="6" class="mute" style="text-align:center;padding:14px">Bu ay kayıtlı görevlendirme yok.</td></tr>`}
             </tbody>
           </table>
+        </div>
+        <div class="mob-only">
+          ${data.assignments.length ? data.assignments.map(a => html`<div key=${a.id} class="lesson-card">
+            <div class="row between">
+              <span class="small mono"><b>${a.date}</b> · ${a.period}. ders · <b>${a.class_name}</b></span>
+              <span class=${'badge ' + (a.assigned_role === 'nobetci' ? 'ok' : 'warn')}>${a.assigned_role === 'nobetci' ? 'Nöbetçi' : 'Boş Saat'}</span>
+            </div>
+            <div><b>${a.assigned_name}</b></div>
+            <div class="small mute">Gelmeyen: ${a.absent_name}</div>
+          </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Bu ay kayıtlı görevlendirme yok.</div>`}
         </div>
       </div>
     `}
@@ -1716,7 +1943,7 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
 }
 
 // --- LİSANS & ÖDEME (HAVALE/EFT + GİDER PUSULASI) ---
-function LicenseView({ license, cfg, isSuper, onGoAdmin, onLicenseChange, onOpenLegal, toast }) {
+function LicenseView({ license, cfg, orgName, isSuper, onGoAdmin, onLicenseChange, onOpenLegal, toast }) {
   const [d, setD] = useState(null);
   const [payer, setPayer] = useState('kisi');
   const [payerName, setPayerName] = useState('');
@@ -1768,6 +1995,14 @@ function LicenseView({ license, cfg, isSuper, onGoAdmin, onLicenseChange, onOpen
       : lic.status === 'blocked'
         ? html`<span class="badge bad">Askıda</span>`
         : html`<span class="badge bad">${lic.status === 'expired' ? 'Süresi Doldu' : 'Deneme Hakkı Doldu'}</span>`;
+
+  const sellerName = d?.sellerName || cfg?.seller || '';
+  const contact = d?.contact || cfg?.contact || '';
+  const email = d?.email || cfg?.email || '';
+  const payerText = payer === 'kurum'
+    ? `Okul / Okul Aile Birliği (${tl(kurumPrice)} net, gider pusulası brüt ${tl(kurumGross)})`
+    : `Bireysel (${tl(price)})`;
+  const waUrl = waHref(contact, `Merhaba, ${orgName || 'okulumuz'} için DersNöbet yıllık lisansı almak istiyorum. Ödeme türü: ${payerText}. IBAN bilgilerini paylaşabilir misiniz?`);
 
   return html`<div class="stack" style="max-width:840px">
     <div class="page-head">
@@ -1869,14 +2104,34 @@ function LicenseView({ license, cfg, isSuper, onGoAdmin, onLicenseChange, onOpen
           </label>
         </div>
 
+        <div class="pay-box">
+          ${payLine('Ödeme Türü', payer === 'kurum' ? 'Okul / Okul Aile Birliği (Gider Pusulası)' : 'Bireysel (Havale / EFT)')}
+          ${payLine('Ödenecek Net Tutar', tl(payer === 'kurum' ? kurumPrice : price))}
+          ${payer === 'kurum' && payLine(`Stopaj (%${pct}, GVK md. 18)`, tl(kurumStopaj))}
+          ${payer === 'kurum' && payLine('Gider Pusulası Brüt Tutarı', tl(kurumGross))}
+          ${sellerName && payLine('Satıcı', sellerName)}
+          ${contact && payLine('Telefon / WhatsApp', contact, contact)}
+          ${email && payLine('E-posta', email, email)}
+        </div>
+
         ${payer === 'kurum' && html`<div class="stack">
           <div class="notice warn small">Okul ödemesinde indirimli fiyat <b>${tl(kurumPrice)}</b> (hesabımıza yatırılır). Ayrıca kurum <b>${tl(kurumStopaj)}</b> (%${pct}) gelir vergisi stopajını vergi dairesine öder; gider pusulası brüt tutarı <b>${tl(kurumGross)}</b> olur.</div>
-          <div class="notice bad small"><b>Önemli:</b> İmzalı gider pusulası örneği ödemeden sonra <b>${d.docDays} gün içinde</b> sisteme yüklenmelidir${d.contact ? ` (${d.contact})` : ''}. Belge yüklenmezse lisans askıya alınır.</div>
+          <div class="notice bad small"><b>Önemli:</b> İmzalı gider pusulası örneği ödemeden sonra <b>${d.docDays} gün içinde</b> sisteme yüklenmelidir${contact ? ` (${contact})` : ''}. Belge yüklenmezse lisans askıya alınır.</div>
         </div>`}
 
-        ${!d.open ? html`<div class="notice warn stack">
-          <div><b>Online ödeme bilgileri henüz tanımlanmadı.</b> Lisans için iletişime geçebilirsiniz${d.contact ? `: ${d.contact}` : ''}${cfg?.email ? ` · ${cfg.email}` : ''}.</div>
-          ${isSuper && html`<div><button type="button" class="sm primary" onClick=${onGoAdmin}>${ic('settings', 14)} Yönetim'den IBAN Bilgilerini Gir →</button></div>`}
+        ${!d.open ? html`<div class="stack">
+          <ol class="pay-steps">
+            <li>Aşağıdaki <b>WhatsApp'tan IBAN İste</b> düğmesiyle veya telefon/e-posta üzerinden güncel IBAN bilgisini alın.</li>
+            <li>Belirtilen hesaba <b>${tl(payer === 'kurum' ? kurumPrice : price)}</b> tutarında Havale/EFT gönderin.</li>
+            <li>Ödeme onaylanınca 12 aylık lisansınız ve filigransız tüm çıktılar hemen açılır.</li>
+          </ol>
+          <div class="notice warn small">Online IBAN bilgisi henüz panele girilmedi; hemen satın almak için aşağıdan WhatsApp veya telefonla IBAN isteyebilirsiniz.</div>
+          <div class="row">
+            ${waUrl && html`<a class="btn primary big" href=${waUrl} target="_blank" rel="noopener">${ic('message', 16)} WhatsApp'tan IBAN İste</a>`}
+            ${contact && html`<button type="button" onClick=${() => copy(contact, 'Telefon kopyalandı.')}>${ic('copy', 15)} Telefonu Kopyala</button>`}
+            ${email && html`<button type="button" onClick=${() => copy(email, 'E-posta kopyalandı.')}>${ic('copy', 15)} E-postayı Kopyala</button>`}
+          </div>
+          ${isSuper && html`<div><button type="button" class="sm primary" onClick=${onGoAdmin}>${ic('settings', 14)} Site Yönetimi'nden IBAN & Satıcı Bilgilerini Gir →</button></div>`}
         </div>` : html`<div class="stack">
           <label>${payer === 'kurum' ? 'Ödemeyi yapacak kurumun adı' : 'Havaleyi gönderecek kişinin adı soyadı'}
             <input value=${payerName} onInput=${e => setPayerName(e.target.value)} placeholder=${payer === 'kurum' ? 'Örn: Atatürk Lisesi Okul Aile Birliği' : 'Ad Soyad'} />
@@ -2160,6 +2415,7 @@ function App() {
   const [auth, setAuth] = useState({ loading: true, user: null, org: null, license: null });
   const [cfg, setCfg] = useState({ price: 400, kurumPrice: 360, stopaj: 0.17, trialLimit: 3, docDays: 40 });
   const [legalDoc, setLegalDoc] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [tab, setTab] = useState('daily');
   const [menuOpen, setMenuOpen] = useState(false);
   const [date, setDate] = useState(todayIso());
@@ -2286,7 +2542,10 @@ function App() {
         </button>
         <div class="side-user">
           <span>${auth.user.email}</span>
-          <button type="button" class="side-logout" onClick=${logout} title="Çıkış Yap">${ic('logout', 14)}</button>
+          <div class="row" style="gap:4px;flex-wrap:nowrap">
+            <button type="button" class="side-logout" onClick=${() => setHelpOpen(true)} title="Nasıl Kullanılır?" aria-label="Nasıl Kullanılır?">${ic('help', 14)}</button>
+            <button type="button" class="side-logout" onClick=${logout} title="Çıkış Yap" aria-label="Çıkış Yap">${ic('logout', 14)}</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -2299,6 +2558,7 @@ function App() {
           <b>DersNöbet</b>
           <small>${auth.org?.name || ''}</small>
         </div>
+        <button type="button" class="icon ghost" aria-label="Nasıl Kullanılır?" onClick=${() => setHelpOpen(true)}>${ic('help', 19)}</button>
         <button type="button" class="ghost sm" style="padding:2px" onClick=${() => navTo('license')}>${licPill}</button>
       </header>
 
@@ -2321,6 +2581,9 @@ function App() {
         ${tab === 'absences' && html`<${AbsencesView}
           teachers=${schoolData.teachers}
           periodsPerDay=${auth.org?.settings?.periodsPerDay || 8}
+          license=${lic}
+          onLicenseChange=${setLicense}
+          onGoLicense=${() => navTo('license')}
           onOpenDate=${d => { setDate(d); navTo('daily'); }}
           toast=${toast}
         />`}
@@ -2340,6 +2603,7 @@ function App() {
         ${tab === 'license' && html`<${LicenseView}
           license=${lic}
           cfg=${cfg}
+          orgName=${auth.org?.name || ''}
           isSuper=${auth.user.super === 1}
           onGoAdmin=${() => navTo('admin')}
           onLicenseChange=${setLicense}
@@ -2359,6 +2623,12 @@ function App() {
     </nav>
 
     <${LegalModal} doc=${legalDoc} cfg=${cfg} onClose=${() => setLegalDoc(null)} />
+    ${helpOpen && html`<${HelpModal}
+      cfg=${cfg}
+      onClose=${() => setHelpOpen(false)}
+      onGoImport=${() => navTo('import')}
+      onGoLicense=${() => navTo('license')}
+    />`}
     ${toastMsg && html`<div class=${'toast ' + toastMsg.kind}>${toastMsg.msg}</div>`}
   </div>`;
 }
