@@ -14,6 +14,7 @@ import {
 import { extractPdfPages } from './pdf-extract.js';
 import { ImportReviewStudio, SlotEditModal, DutyCellModal } from './import-studio.js';
 import { LegalModal } from './legal.js';
+import { ic } from './icons.js';
 import {
   sortAssignments,
   downloadOrShareCard,
@@ -134,37 +135,60 @@ function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
     }
   }
 
-  return html`<div class="narrow">
-    <div class="card stack">
-      <div class="row">
-        <span class="brand-mark">D</span>
+  return html`<div class="login">
+    <div class="login-side">
+      <div class="brand-row">
+        <span class="brand-mark" style="width:40px;height:40px;font-size:1.25rem">D</span>
         <div>
-          <h1 style="margin:0;font-size:1.35rem">DersNöbet</h1>
-          <div class="small mute">Okul Boş Ders, İzin ve Nöbet Görevlendirme Sistemi</div>
+          <b>DersNöbet</b>
+          <small>Okul Boş Ders, İzin ve Nöbet Sistemi</small>
         </div>
       </div>
-      <div class="tabs-sub" style="margin-bottom:0">
-        <button type="button" class=${mode === 'login' ? 'on' : ''} onClick=${() => setMode('login')}>Giriş Yap</button>
-        <button type="button" class=${mode === 'register' ? 'on' : ''} onClick=${() => setMode('register')}>Yeni Okul Kaydı</button>
+      <h1>Sabah boş ders krizi 30 saniyede biter.</h1>
+      <p class="lead">MEB ve Bilsa PDF ders programlarını yükleyin. Anlık veya planlı izin girdiğinizde sistem nöbetçileri ve boş öğretmenleri adilce eşleştirsin, WhatsApp kartını ve A4 imza föyünü anında üretsin.</p>
+      <ul>
+        <li>${ic('upload', 18)} <span>Öğretmen, sınıf ve nöbet PDF'lerini otomatik ayrıştırır</span></li>
+        <li>${ic('sparkles', 18)} <span>Çakışmasız, blok dersleri koruyan adil görevlendirme</span></li>
+        <li>${ic('share', 18)} <span>WhatsApp PNG kartı, metni, A4 imza föyü ve Excel raporu</span></li>
+        <li>${ic('shield', 18)} <span>Her okulun verisi ayrı ve günlük yedekli</span></li>
+      </ul>
+      <div class="login-price">
+        <b>Yıllık Okul Lisansı: ${tl(cfg?.price || 400)}</b>
+        <span>${cfg?.trialLimit || 3} ücretsiz deneme hakkı (çıktılar filigranlı). Okul / Okul Aile Birliği gider pusulası ile indirimli <b>${tl(cfg?.kurumPrice || 360)}</b> net.</span>
       </div>
-      <form class="stack" onSubmit=${submit}>
-        ${mode === 'register' && html`
-          <label>Okul Adı<input required value=${form.schoolName} onInput=${e => set('schoolName', e.target.value)} placeholder="Örn: Aydın Lisesi Müdürlüğü" /></label>
-          <div class="fields">
-            <label>İlçe / Kaymakamlık<input value=${form.district} onInput=${e => set('district', e.target.value)} placeholder="Örn: Efeler Kaymakamlığı" /></label>
-            <label>Okul Müdürü<input value=${form.principal} onInput=${e => set('principal', e.target.value)} placeholder="Ad Soyad" /></label>
-          </div>
-          <label>Yetkili Adı<input value=${form.name} onInput=${e => set('name', e.target.value)} placeholder="Müdür Yardımcısı / İdareci" /></label>
-        `}
-        <label>E-posta<input type="email" required value=${form.email} onInput=${e => set('email', e.target.value)} placeholder="idare@okul.meb.k12.tr" /></label>
-        <label>Şifre<input type="password" required minlength="6" value=${form.password} onInput=${e => set('password', e.target.value)} placeholder="••••••" /></label>
-        ${mode === 'register' && html`<label class="chk" style="align-items:flex-start">
-          <input type="checkbox" checked=${form.kvkk} onChange=${e => set('kvkk', e.target.checked)} />
-          <span class="small"><a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('aydinlatma'); }}>Aydınlatma Metni</a>'ni ve <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Veri İşleme Sözleşmesi</a>'ni okudum, kabul ediyorum.</span>
-        </label>`}
-        <button class="primary" style="justify-content:center" disabled=${busy}>${busy ? 'Bekleyin...' : (mode === 'login' ? 'Giriş Yap' : 'Okul Hesabı Oluştur')}</button>
-      </form>
-      <div class="notice warn small">Yeni okul hesapları <b>${cfg?.trialLimit || 3} ücretsiz deneme hakkıyla</b> açılır (çıktılar filigranlı). Yıllık okul lisansı: <b>${cfg?.price || 400} TL</b> (okul/kurum gider pusulası ile indirimli <b>${cfg?.kurumPrice || 360} TL</b> net).</div>
+    </div>
+
+    <div class="login-form-wrap">
+      <div class="card stack login-form">
+        <div>
+          <h2 style="margin:0 0 4px">${mode === 'login' ? 'Okul Girişi' : 'Yeni Okul Hesabı Aç'}</h2>
+          <div class="small mute">${mode === 'login' ? 'Kayıtlı e-posta ve şifrenizle giriş yapın.' : `${cfg?.trialLimit || 3} ücretsiz deneme hakkıyla hemen başlayın.`}</div>
+        </div>
+        <div class="tabs-sub" style="margin-bottom:0">
+          <button type="button" class=${mode === 'login' ? 'on' : ''} onClick=${() => setMode('login')}>Giriş Yap</button>
+          <button type="button" class=${mode === 'register' ? 'on' : ''} onClick=${() => setMode('register')}>Ücretsiz Dene / Kayıt</button>
+        </div>
+        <form class="stack" onSubmit=${submit}>
+          ${mode === 'register' && html`
+            <label>Okul Adı<input required value=${form.schoolName} onInput=${e => set('schoolName', e.target.value)} placeholder="Örn: Aydın Lisesi Müdürlüğü" /></label>
+            <div class="fields">
+              <label>İlçe / Kaymakamlık<input value=${form.district} onInput=${e => set('district', e.target.value)} placeholder="Örn: Efeler Kaymakamlığı" /></label>
+              <label>Okul Müdürü<input value=${form.principal} onInput=${e => set('principal', e.target.value)} placeholder="Ad Soyad" /></label>
+            </div>
+            <label>Yetkili Adı<input value=${form.name} onInput=${e => set('name', e.target.value)} placeholder="Müdür Yardımcısı / İdareci" /></label>
+          `}
+          <label>E-posta<input type="email" required autocomplete="email" value=${form.email} onInput=${e => set('email', e.target.value)} placeholder="idare@okul.meb.k12.tr" /></label>
+          <label>Şifre<input type="password" required minlength="6" autocomplete=${mode === 'login' ? 'current-password' : 'new-password'} value=${form.password} onInput=${e => set('password', e.target.value)} placeholder="En az 6 karakter" /></label>
+          ${mode === 'register' && html`<label class="chk" style="align-items:flex-start">
+            <input type="checkbox" checked=${form.kvkk} onChange=${e => set('kvkk', e.target.checked)} />
+            <span class="small"><a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('aydinlatma'); }}>Aydınlatma Metni</a>'ni ve <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Veri İşleme Sözleşmesi</a>'ni okudum, kabul ediyorum.</span>
+          </label>`}
+          <button class="primary big" style="justify-content:center;width:100%" disabled=${busy}>${busy ? 'Bekleyin...' : (mode === 'login' ? 'Giriş Yap' : 'Denemeyi Başlat')}</button>
+        </form>
+        <div class="small mute" style="text-align:center">
+          <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('aydinlatma'); }}>KVKK</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Sözleşme</a> · <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('onbilgi'); }}>Ön Bilgilendirme & Fiyat</a>
+        </div>
+      </div>
     </div>
   </div>`;
 }
@@ -225,13 +249,13 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
         ${wm && html`<span class="badge warn">Deneme Filigranı</span>`}
       </div>
       <div class="row">
-        <button class="primary grow" style="justify-content:center" onClick=${onDownload}>PNG Kart İndir</button>
-        ${navigator.canShare && html`<button onClick=${onShare}>Paylaş</button>`}
+        <button class="primary grow" style="justify-content:center" onClick=${onDownload}>${ic('download', 16)} PNG Kart İndir</button>
+        ${navigator.canShare && html`<button onClick=${onShare}>${ic('share', 16)} Paylaş</button>`}
       </div>
-      <button onClick=${onCopyText} style="justify-content:center">WhatsApp Metni Kopyala</button>
+      <button onClick=${onCopyText} style="justify-content:center;width:100%">${ic('copy', 16)} WhatsApp Metni Kopyala</button>
       <div class="row">
-        <button class="grow" style="justify-content:center" onClick=${onPrintSheet}>A4 İmza Föyü</button>
-        <button class="grow" style="justify-content:center" onClick=${onPrintDuty}>A4 Nöbet Çizelgesi</button>
+        <button class="grow" style="justify-content:center" onClick=${onPrintSheet}>${ic('printer', 16)} A4 İmza Föyü</button>
+        <button class="grow" style="justify-content:center" onClick=${onPrintDuty}>${ic('printer', 16)} A4 Nöbet</button>
       </div>
     </div>
   </div>`;
@@ -480,6 +504,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
   const [sortDir, setSortDir] = useState('asc');
   const [showAddAbs, setShowAddAbs] = useState(false);
   const [editingAbs, setEditingAbs] = useState(null);
+  const [mobPane, setMobPane] = useState('list');
 
   const syncDay = d => {
     setDayData(d);
@@ -617,37 +642,75 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
   const opts = { sortKey, sortDir };
 
   if (!teachers.length) {
-    return html`<div class="card stack" style="max-width:680px;margin:24px auto;text-align:center;padding:28px">
-      <h2>Okul verisi henüz yüklenmedi</h2>
-      <p class="mute">Başlamak için Öğretmen Ders Programı, Haftalık Nöbet Çizelgesi veya Sınıf Ders Programı PDF'lerini yükleyin. İsterseniz sistemi hemen denemek için örnek lise verisini tek tıkla kurabilirsiniz.</p>
-      <div class="row" style="justify-content:center">
-        <button class="primary" onClick=${onGoImport}>PDF Program Yükle</button>
-        <button class="dark" onClick=${loadDemo}>Örnek Veri Yükle (Demo)</button>
+    return html`<div class="stack">
+      <div class="hero">
+        <div>
+          <h2>DersNöbet'e hoş geldiniz</h2>
+          <p>Okulunuzun PDF ders programını ve nöbet çizelgesini bir kez yükleyin; izinli öğretmenlerin derslerini ve nöbet yerlerini her sabah tek tıkla dağıtıp WhatsApp'ta paylaşın.</p>
+        </div>
+        <div class="row">
+          <button class="big" style="background:#fff;color:#144533;border-color:#fff" onClick=${onGoImport}>${ic('upload', 18)} PDF Program Yükle</button>
+          <button class="big" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.32)" onClick=${loadDemo}>${ic('sparkles', 18)} Aydın Lisesi Demosu</button>
+        </div>
       </div>
+
+      <div class="roadmap">
+        <div class="step-card">
+          <span class="step-circle">1</span>
+          <div>
+            <b>PDF Programları Yükleyin</b>
+            <small>MEB / Bilsa Öğretmen, Sınıf ve Nöbet PDF'lerini sürükleyip bırakın. Belirsiz her hücreyi sistem işaretler.</small>
+          </div>
+        </div>
+        <div class="step-card">
+          <span class="step-circle">2</span>
+          <div>
+            <b>Gelmeyen Öğretmeni Ekleyin</b>
+            <small>Sabah anlık izin veya ileri tarihli rapor/görevli izin girin; tam gün ya da belirli ders saatlerini seçin.</small>
+          </div>
+        </div>
+        <div class="step-card">
+          <span class="step-circle">3</span>
+          <div>
+            <b>Eşleştirin ve Paylaşın</b>
+            <small>Tek tıkla nöbetçi öncelikli atama yapın; WhatsApp PNG kartı, metni ve A4 imza föyünü hemen indirin.</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="notice warn small">Örnek Aydın Lisesi demosunu yüklemek deneme hakkınızı <b>harcamaz</b>; tüm ekranları ve filigranlı çıktıları güvenle deneyebilirsiniz.</div>
     </div>`;
   }
 
   return html`<div class="stack">
-    <div class="row between">
+    <div class="page-head">
+      <div>
+        <h1>Günlük Görevlendirme</h1>
+        <div class="sub">${dayData ? formatDateTr(date).full : 'Tarih seçin, izin ekleyin ve tek tıkla eşleştirin.'}</div>
+      </div>
+      <div class="page-actions">
+        <button class="accent" onClick=${() => setShowAddAbs(v => !v)}>${ic(showAddAbs ? 'x' : 'plus', 16)} ${showAddAbs ? 'Formu Kapat' : 'İzin Ekle'}</button>
+        <button class="primary" onClick=${runAuto} disabled=${dayData?.weekend}>${ic('sparkles', 16)} Otomatik Eşleştir</button>
+        <button onClick=${resetAuto} title="Kilitli olmayan atamaları temizle">${ic('refresh', 15)} Sıfırla</button>
+      </div>
+    </div>
+
+    <div class="card tight row between">
       <div class="date-nav">
-        <button class="icon" onClick=${() => setDate(addDaysIso(date, -1))} title="Önceki gün">◄</button>
-        <input type="date" value=${date} onChange=${e => setDate(e.target.value)} />
-        <button class="icon" onClick=${() => setDate(addDaysIso(date, 1))} title="Sonraki gün">►</button>
+        <button class="icon" onClick=${() => setDate(addDaysIso(date, -1))} title="Önceki gün" aria-label="Önceki gün">${ic('left', 16)}</button>
+        <input type="date" value=${date} onChange=${e => setDate(e.target.value)} aria-label="Tarih" />
+        <button class="icon" onClick=${() => setDate(addDaysIso(date, 1))} title="Sonraki gün" aria-label="Sonraki gün">${ic('right', 16)}</button>
+      </div>
+      <div class="row" style="gap:6px">
         <button class="sm" onClick=${() => setDate(todayIso())}>Bugün</button>
         <button class="sm" onClick=${() => setDate(addDaysIso(todayIso(), 1))}>Yarın</button>
-        ${dayData && html`<strong style="margin-left:6px">${formatDateTr(date).full}</strong>`}
-      </div>
-      <div class="row">
-        <button class="accent" onClick=${() => setShowAddAbs(v => !v)}>${showAddAbs ? 'İzin Formunu Kapat' : '+ Anlık İzin Ekle'}</button>
-        <button class="primary" onClick=${runAuto} disabled=${dayData?.weekend}>Otomatik Eşleştir</button>
-        <button onClick=${resetAuto} title="Kilitli olmayan atamaları temizle">Sıfırla</button>
       </div>
     </div>
 
     ${dayData?.weekend && html`<div class="notice warn">Seçilen tarih hafta sonu (${DAY_NAMES[dayData.day]}). Hafta sonu için normal ders/nöbet programı bulunmuyor.</div>`}
 
-    ${showAddAbs && html`<div class="card">
-      <h3 style="margin-bottom:10px">Hızlı İzin Girişi (${formatDateTr(date).short})</h3>
+    ${showAddAbs && html`<div class="card stack">
+      <h3 style="margin:0">Hızlı İzin Girişi (${formatDateTr(date).short})</h3>
       <${AbsenceForm}
         teachers=${teachers}
         defaultDate=${date}
@@ -660,97 +723,151 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
     ${dayData && html`
       <div class="stats">
         <div class="stat"><b>${dayData.stats.absentCount}</b><span>Gelmeyen Öğretmen</span></div>
-        <div class="stat"><b>${dayData.stats.totalNeeds}</b><span>Boş Kalan Ders</span></div>
+        <div class=${'stat ' + (dayData.stats.unassignedCount > 0 ? 'bad' : '')}><b>${dayData.stats.totalNeeds}</b><span>Boş Ders${dayData.stats.unassignedCount > 0 ? ` · ${dayData.stats.unassignedCount} açıkta` : ''}</span></div>
         <div class="stat ok"><b>${dayData.stats.assignedCount + dayData.stats.mergedCount}</b><span>Atanan / Birleştirilen</span></div>
-        <div class=${'stat ' + (dayData.stats.unassignedCount > 0 ? 'bad' : '')}><b>${dayData.stats.unassignedCount}</b><span>Açıkta Kalan Ders</span></div>
         <div class=${'stat ' + (dayData.stats.dutyNeedCount > dayData.stats.dutyCoveredCount ? 'warn' : '')}><b>${dayData.stats.dutyCoveredCount}/${dayData.stats.dutyNeedCount}</b><span>Yedek Nöbetçi</span></div>
       </div>
 
+      <div class="mob-seg" role="tablist">
+        <button type="button" class=${mobPane === 'list' ? 'on' : ''} onClick=${() => setMobPane('list')}>${ic('clock', 15)} Görevlendirme (${dayData.lessons.length})</button>
+        <button type="button" class=${mobPane === 'card' ? 'on' : ''} onClick=${() => setMobPane('card')}>${ic('share', 15)} Kart & Çıktılar</button>
+      </div>
+
       <div class="split">
-        <div class="stack">
+        <div class=${'stack' + (mobPane !== 'list' ? ' split-pane-hide' : '')}>
           <div class="card tight">
             <div class="row between" style="margin-bottom:8px">
               <h3 style="margin:0">Gelmeyen Öğretmenler (${dayData.absences.length})</h3>
-              <button class="sm" onClick=${() => setShowAddAbs(true)}>+ İzin Ekle</button>
+              <button class="sm" onClick=${() => setShowAddAbs(true)}>${ic('plus', 14)} Ekle</button>
             </div>
             ${dayData.absences.length ? html`<div class="row">
               ${dayData.absences.map(a => html`<span class="chip" key=${a.id}>
                 <b>${a.teacher_name}</b>
                 <span class="mute">${a.reason}${a.periods ? ` (${formatPeriodsRange(a.periods)})` : ''}</span>
                 ${a.start_date !== a.end_date && html`<span class="badge warn">Planlı</span>`}
-                <button title="İzni düzenle" onClick=${() => setEditingAbs(a)}>✎</button>
-                <button title="İzni sil" onClick=${() => deleteAbsence(a.id)}>×</button>
+                <button title="İzni düzenle" onClick=${() => setEditingAbs(a)}>${ic('edit', 13)}</button>
+                <button title="İzni sil" onClick=${() => deleteAbsence(a.id)}>${ic('x', 13)}</button>
               </span>`)}
-            </div>` : html`<div class="small mute">Bu gün izinli öğretmen yok.</div>`}
+            </div>` : html`<div class="row between" style="gap:12px">
+              <span class="small mute">Bu gün için izinli öğretmen kaydı yok. Gelmeyen öğretmen varsa ekleyip tek tıkla dağıtabilirsiniz.</span>
+              <button class="sm accent" onClick=${() => setShowAddAbs(true)}>+ İzin Ekle</button>
+            </div>`}
           </div>
 
           <div class="card tight">
-            <div class="row between" style="margin-bottom:8px">
-              <h3 style="margin:0">Boş Ders Görevlendirme Tablosu</h3>
+            <div class="row between" style="margin-bottom:10px">
+              <h3 style="margin:0">Boş Ders Görevlendirme</h3>
               ${loading && html`<span class="small mute">Yükleniyor...</span>`}
             </div>
             ${dayData.lockedConflicts?.length > 0 && html`<div class="notice bad" style="margin-bottom:10px">
               <b>Kilitli atama çakışmaları tespit edildi:</b>
               <ul style="margin:4px 0 0;padding-left:18px">${dayData.lockedConflicts.map(c => html`<li>${c}</li>`)}</ul>
             </div>`}
-            ${dayData.lessons.length ? html`<div class="table-wrap">
-              <table>
-                <thead><tr>
-                  <th>Ders / Saat</th>
-                  <th>Sınıf</th>
-                  <th>Ders & Gelmeyen</th>
-                  <th style="min-width:255px">Görevlendirilen Öğretmen</th>
-                  <th style="width:62px">Kilit</th>
-                </tr></thead>
-                <tbody>
-                  ${dayData.lessons.map(l => {
-                    const a = l.assignment;
-                    const curVal = a?.status === 'merged' ? '__merged__' : (a?.assigned_teacher_id ? String(a.assigned_teacher_id) : '');
-                    const isUn = !l.coveredByCoTeacher && !curVal;
-                    const dutyCands = l.candidates.filter(c => c.tier === 'nobetci');
-                    const freeCands = l.candidates.filter(c => c.tier === 'okulda_bos');
-                    const offCands = l.candidates.filter(c => c.tier === 'bos_gun');
-                    return html`<tr key=${l.key} class=${isUn ? 'unassigned' : (a?.status === 'merged' ? 'merged' : '')}>
-                      <td><b class="mono">${l.period}.</b><div class="small mute mono">${l.bellTime}</div></td>
-                      <td><b>${l.class_name}</b></td>
-                      <td>
-                        <div><b>${l.subject_code}</b> <span class="mute">${l.absent_teacher_name}</span></div>
-                        <div class="small mute">${l.reason}${l.coTeachers.length ? ` · Ortak ders: ${l.coTeachers.length} kişi daha` : ''}</div>
-                        ${l.coveredByCoTeacher && html`<span class="badge ok">Diğer öğretmen derste</span>`}
-                      </td>
-                      <td>
-                        <select value=${curVal} onChange=${e => setAssignment(l, e.target.value)}>
-                          <option value="">— Seçilmedi —</option>
-                          <option value="__merged__">⇄ Sınıf Birleştirildi</option>
-                          ${dutyCands.length > 0 && html`<optgroup label="★ Nöbetçiler (Öncelikli)">
-                            ${dutyCands.map(c => html`<option value=${c.teacher_id}>★ ${c.name} [${c.dutyLoc} · ay:${c.monthCount} · gün:${c.todayCount}${c.sameBranch ? ' · Aynı branş' : ''}]</option>`)}
-                          </optgroup>`}
-                          ${freeCands.length > 0 && html`<optgroup label="Okulda Boş Öğretmenler">
-                            ${freeCands.map(c => html`<option value=${c.teacher_id}>${c.name} [${c.isGap ? 'Ara boşluk · ' : ''}ay:${c.monthCount} · gün:${c.todayCount}${c.sameBranch ? ' · Aynı branş' : ''}]</option>`)}
-                          </optgroup>`}
-                          ${offCands.length > 0 && html`<optgroup label="Boş Günü Olanlar (Manuel)">
-                            ${offCands.map(c => html`<option value=${c.teacher_id}>${c.name} [ay:${c.monthCount}]</option>`)}
-                          </optgroup>`}
-                        </select>
-                        ${a?.assigned_role === 'nobetci' && html`<span class="badge ok" style="margin-top:4px">Nöbetçi</span>`}
-                        ${a?.assigned_role === 'bos_saat' && html`<span class="badge warn" style="margin-top:4px">Boş saat</span>`}
-                        ${a?.status === 'merged' && html`<span class="badge" style="margin-top:4px">Birleştirildi</span>`}
-                      </td>
-                      <td>
-                        ${a?.assigned_teacher_id ? html`<button class=${'sm ' + (a.manual_override ? 'dark' : '')} onClick=${() => toggleLock(l)} title="Kilitli atamalar otomatik eşleştirmede değişmez">${a.manual_override ? '🔒' : '🔓'}</button>` : html`<span class="mute">—</span>`}
-                      </td>
-                    </tr>`;
-                  })}
-                </tbody>
-              </table>
-            </div>` : html`<div class="small mute" style="padding:10px 0">Bu gün boş kalan ders bulunmuyor.</div>`}
+            ${dayData.lessons.length ? html`
+              <div class="table-wrap desk-only">
+                <table>
+                  <thead><tr>
+                    <th>Ders</th>
+                    <th>Sınıf</th>
+                    <th>Ders & Gelmeyen</th>
+                    <th>Görevlendirilen Öğretmen</th>
+                    <th style="width:54px">Kilit</th>
+                  </tr></thead>
+                  <tbody>
+                    ${dayData.lessons.map(l => {
+                      const a = l.assignment;
+                      const curVal = a?.status === 'merged' ? '__merged__' : (a?.assigned_teacher_id ? String(a.assigned_teacher_id) : '');
+                      const isUn = !l.coveredByCoTeacher && !curVal;
+                      const dutyCands = l.candidates.filter(c => c.tier === 'nobetci');
+                      const freeCands = l.candidates.filter(c => c.tier === 'okulda_bos');
+                      const offCands = l.candidates.filter(c => c.tier === 'bos_gun');
+                      return html`<tr key=${l.key} class=${isUn ? 'unassigned' : (a?.status === 'merged' ? 'merged' : '')}>
+                        <td><b class="mono">${l.period}.</b><div class="small mute mono">${l.bellTime}</div></td>
+                        <td><b>${l.class_name}</b></td>
+                        <td>
+                          <div><b>${l.subject_code}</b> <span class="mute">${l.absent_teacher_name}</span></div>
+                          <div class="small mute">${l.reason}${l.coTeachers.length ? ` · Ortak ders: ${l.coTeachers.length} kişi daha` : ''}</div>
+                          ${l.coveredByCoTeacher && html`<span class="badge ok">Diğer öğretmen derste</span>`}
+                        </td>
+                        <td>
+                          <select value=${curVal} onChange=${e => setAssignment(l, e.target.value)}>
+                            <option value="">— Seçilmedi —</option>
+                            <option value="__merged__">⇄ Sınıf Birleştirildi</option>
+                            ${dutyCands.length > 0 && html`<optgroup label="★ Nöbetçiler (Öncelikli)">
+                              ${dutyCands.map(c => html`<option value=${c.teacher_id}>★ ${c.name} [${c.dutyLoc} · ay:${c.monthCount} · gün:${c.todayCount}${c.sameBranch ? ' · Aynı branş' : ''}]</option>`)}
+                            </optgroup>`}
+                            ${freeCands.length > 0 && html`<optgroup label="Okulda Boş Öğretmenler">
+                              ${freeCands.map(c => html`<option value=${c.teacher_id}>${c.name} [${c.isGap ? 'Ara boşluk · ' : ''}ay:${c.monthCount} · gün:${c.todayCount}${c.sameBranch ? ' · Aynı branş' : ''}]</option>`)}
+                            </optgroup>`}
+                            ${offCands.length > 0 && html`<optgroup label="Boş Günü Olanlar (Manuel)">
+                              ${offCands.map(c => html`<option value=${c.teacher_id}>${c.name} [ay:${c.monthCount}]</option>`)}
+                            </optgroup>`}
+                          </select>
+                          ${a?.assigned_role === 'nobetci' && html`<span class="badge ok" style="margin-top:4px">Nöbetçi</span>`}
+                          ${a?.assigned_role === 'bos_saat' && html`<span class="badge warn" style="margin-top:4px">Boş saat</span>`}
+                          ${a?.status === 'merged' && html`<span class="badge" style="margin-top:4px">Birleştirildi</span>`}
+                        </td>
+                        <td>
+                          <button type="button" class=${'icon sm ' + (a?.manual_override ? 'dark' : '')} disabled=${!a?.assigned_teacher_id} title=${a?.manual_override ? 'Kilitli (tıkla aç)' : 'Kilitle'} onClick=${() => toggleLock(l)}>
+                            ${ic(a?.manual_override ? 'lock' : 'unlock', 15)}
+                          </button>
+                        </td>
+                      </tr>`;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="mob-only">
+                ${dayData.lessons.map(l => {
+                  const a = l.assignment;
+                  const curVal = a?.status === 'merged' ? '__merged__' : (a?.assigned_teacher_id ? String(a.assigned_teacher_id) : '');
+                  const isUn = !l.coveredByCoTeacher && !curVal;
+                  const dutyCands = l.candidates.filter(c => c.tier === 'nobetci');
+                  const freeCands = l.candidates.filter(c => c.tier === 'okulda_bos');
+                  const offCands = l.candidates.filter(c => c.tier === 'bos_gun');
+                  return html`<div key=${l.key} class=${'lesson-card' + (isUn ? ' unassigned' : (a?.status === 'merged' ? ' merged' : ''))}>
+                    <div class="row between">
+                      <div class="row" style="gap:6px">
+                        <span class="badge ok">${l.period}. ders</span>
+                        <span class="small mute mono">${l.bellTime}</span>
+                        <b style="font-size:1rem">${l.class_name}</b>
+                      </div>
+                      <button type="button" class=${'icon sm ' + (a?.manual_override ? 'dark' : '')} disabled=${!a?.assigned_teacher_id} title=${a?.manual_override ? 'Kilitli' : 'Kilitle'} onClick=${() => toggleLock(l)}>
+                        ${ic(a?.manual_override ? 'lock' : 'unlock', 16)}
+                      </button>
+                    </div>
+                    <div class="small"><b>${l.subject_code}</b> · ${l.absent_teacher_name} <span class="mute">(${l.reason})</span></div>
+                    ${l.coveredByCoTeacher && html`<span class="badge ok" style="align-self:flex-start">Diğer öğretmen derste</span>`}
+                    <select value=${curVal} onChange=${e => setAssignment(l, e.target.value)}>
+                      <option value="">— Öğretmen Seç —</option>
+                      <option value="__merged__">⇄ Sınıf Birleştirildi</option>
+                      ${dutyCands.length > 0 && html`<optgroup label="★ Nöbetçiler (Öncelikli)">
+                        ${dutyCands.map(c => html`<option value=${c.teacher_id}>★ ${c.name} [${c.dutyLoc} · ay:${c.monthCount}]</option>`)}
+                      </optgroup>`}
+                      ${freeCands.length > 0 && html`<optgroup label="Okulda Boş">
+                        ${freeCands.map(c => html`<option value=${c.teacher_id}>${c.name} [ay:${c.monthCount}]</option>`)}
+                      </optgroup>`}
+                      ${offCands.length > 0 && html`<optgroup label="Boş Günü Olanlar">
+                        ${offCands.map(c => html`<option value=${c.teacher_id}>${c.name}</option>`)}
+                      </optgroup>`}
+                    </select>
+                    <div class="row" style="gap:6px">
+                      ${a?.assigned_role === 'nobetci' && html`<span class="badge ok">Nöbetçi</span>`}
+                      ${a?.assigned_role === 'bos_saat' && html`<span class="badge warn">Boş saat</span>`}
+                      ${a?.status === 'merged' && html`<span class="badge">Birleştirildi</span>`}
+                    </div>
+                  </div>`;
+                })}
+              </div>
+            ` : html`<div class="small mute" style="padding:10px 0">Bu gün boş kalan ders bulunmuyor.</div>`}
           </div>
 
           ${dayData.duties.length > 0 && html`<div class="card tight">
             <h3 style="margin-bottom:8px">Gelmeyen Nöbetçiler & Yedek Nöbetçi Atama</h3>
-            <div class="table-wrap">
+            <div class="table-wrap desk-only">
               <table>
-                <thead><tr><th>Nöbet Yeri</th><th>Gelmeyen Nöbetçi</th><th>Süre</th><th style="min-width:240px">Yedek Nöbetçi</th></tr></thead>
+                <thead><tr><th>Nöbet Yeri</th><th>Gelmeyen Nöbetçi</th><th>Süre</th><th>Yedek Nöbetçi</th></tr></thead>
                 <tbody>
                   ${dayData.duties.map(dn => {
                     const cur = dn.substitution?.substitute_teacher_id ? String(dn.substitution.substitute_teacher_id) : '';
@@ -776,24 +893,46 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
                 </tbody>
               </table>
             </div>
+            <div class="mob-only">
+              ${dayData.duties.map(dn => {
+                const cur = dn.substitution?.substitute_teacher_id ? String(dn.substitution.substitute_teacher_id) : '';
+                const okulda = dn.candidates.filter(c => c.tier === 'okulda');
+                const bos = dn.candidates.filter(c => c.tier === 'bos_gun');
+                return html`<div key=${dn.key} class=${'lesson-card' + (!cur ? ' unassigned' : '')}>
+                  <div class="row between"><b>${dn.location}</b><span class="badge">${dn.partialLabel}</span></div>
+                  <div class="small mute">${dn.absent_teacher_name} (${dn.reason})</div>
+                  <select value=${cur} onChange=${e => setDutySub(dn, e.target.value)}>
+                    <option value="">— Yedek Nöbetçi Seç —</option>
+                    ${okulda.length > 0 && html`<optgroup label="Okulda Bulunanlar">
+                      ${okulda.map(c => html`<option value=${c.teacher_id}>${c.name} [${c.lessonCountToday} ders]</option>`)}
+                    </optgroup>`}
+                    ${bos.length > 0 && html`<optgroup label="Boş Günü Olanlar">
+                      ${bos.map(c => html`<option value=${c.teacher_id}>${c.name}</option>`)}
+                    </optgroup>`}
+                  </select>
+                </div>`;
+              })}
+            </div>
           </div>`}
         </div>
 
-        <${ShareCardPreview}
-          dayData=${dayData}
-          watermarked=${dayData.license?.watermarked}
-          sortKey=${sortKey}
-          sortDir=${sortDir}
-          onSort=${handleSort}
-          onDownload=${() => downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad'))}
-          onShare=${() => downloadOrShareCard(dayData, opts, 'share').catch(e => toast(e.message, 'bad'))}
-          onCopyText=${async () => {
-            try { await navigator.clipboard.writeText(formatWhatsAppText(dayData, opts)); toast('WhatsApp metni kopyalandı.', 'ok'); }
-            catch { toast('Kopyalanamadı.', 'bad'); }
-          }}
-          onPrintSheet=${() => printOfficialSheet(dayData)}
-          onPrintDuty=${() => printDutyRoster(dayData)}
-        />
+        <div class=${'split-sticky' + (mobPane !== 'card' ? ' split-pane-hide' : '')}>
+          <${ShareCardPreview}
+            dayData=${dayData}
+            watermarked=${dayData.license?.watermarked}
+            sortKey=${sortKey}
+            sortDir=${sortDir}
+            onSort=${handleSort}
+            onDownload=${() => downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad'))}
+            onShare=${() => downloadOrShareCard(dayData, opts, 'share').catch(e => toast(e.message, 'bad'))}
+            onCopyText=${async () => {
+              try { await navigator.clipboard.writeText(formatWhatsAppText(dayData, opts)); toast('WhatsApp metni kopyalandı.', 'ok'); }
+              catch { toast('Kopyalanamadı.', 'bad'); }
+            }}
+            onPrintSheet=${() => printOfficialSheet(dayData)}
+            onPrintDuty=${() => printDutyRoster(dayData)}
+          />
+        </div>
       </div>
     `}
     ${editingAbs && html`<${AbsenceEditModal}
@@ -837,18 +976,24 @@ function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
   }
 
   return html`<div class="stack">
+    <div class="page-head">
+      <div>
+        <h1>Planlı İzinler</h1>
+        <div class="sub">Tek gün veya tarih aralığı girerek ileri tarihli rapor, sevk ve görevli izinleri önceden planlayın.</div>
+      </div>
+    </div>
     <div class="card">
-      <h2 style="margin-bottom:10px">Planlı İzin Ekle (Tek Gün veya Tarih Aralığı)</h2>
+      <h2 style="margin-bottom:10px">Yeni İzin Kaydı</h2>
       <${AbsenceForm} teachers=${teachers} defaultDate=${focusDate} periodsPerDay=${periodsPerDay} allowRange=${true} onSaved=${load} toast=${toast} />
     </div>
 
     <div class="card tight stack">
       <div class="row between">
         <h3 style="margin:0">Haftalık Özet</h3>
-        <div class="row">
-          <button class="sm" onClick=${() => setFocusDate(addDaysIso(focusDate, -7))}>◄ Önceki Hafta</button>
+        <div class="row" style="gap:6px">
+          <button class="sm" onClick=${() => setFocusDate(addDaysIso(focusDate, -7))}>${ic('left', 14)} Önceki</button>
           <button class="sm" onClick=${() => setFocusDate(todayIso())}>Bu Hafta</button>
-          <button class="sm" onClick=${() => setFocusDate(addDaysIso(focusDate, 7))}>Sonraki Hafta ►</button>
+          <button class="sm" onClick=${() => setFocusDate(addDaysIso(focusDate, 7))}>Sonraki ${ic('right', 14)}</button>
         </div>
       </div>
       <div class="week-strip">
@@ -866,9 +1011,9 @@ function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
     <div class="card tight stack">
       <div class="row between">
         <h3 style="margin:0">Tüm İzin Kayıtları (${filtered.length})</h3>
-        <input style="max-width:260px" placeholder="Öğretmen veya tür ara..." value=${qStr} onInput=${e => setQStr(e.target.value)} />
+        <input class="grow" style="max-width:260px" placeholder="Öğretmen veya tür ara..." value=${qStr} onInput=${e => setQStr(e.target.value)} />
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap desk-only">
         <table>
           <thead><tr><th>Öğretmen</th><th>Tarih Aralığı</th><th>Saatler</th><th>Tür</th><th>Not</th><th></th></tr></thead>
           <tbody>
@@ -878,7 +1023,7 @@ function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
               <td>${a.periods ? formatPeriodsRange(a.periods) : 'Tam Gün'}</td>
               <td><span class="badge">${a.reason}</span> ${a.planned ? html`<span class="badge warn">Planlı</span>` : ''}</td>
               <td class="small mute">${a.note || ''}</td>
-              <td class="row end">
+              <td class="row end" style="gap:5px">
                 <button class="sm" onClick=${() => setEditingAbs(a)}>Düzenle</button>
                 <button class="sm" onClick=${() => onOpenDate(a.start_date)}>O Güne Git</button>
                 <button class="sm danger" onClick=${() => del(a.id)}>Sil</button>
@@ -886,6 +1031,18 @@ function AbsencesView({ teachers, periodsPerDay = 8, onOpenDate, toast }) {
             </tr>`) : html`<tr><td colspan="6" class="mute" style="text-align:center;padding:16px">Kayıtlı izin bulunmuyor.</td></tr>`}
           </tbody>
         </table>
+      </div>
+      <div class="mob-only">
+        ${filtered.length ? filtered.map(a => html`<div key=${a.id} class="lesson-card">
+          <div class="row between"><b>${a.teacher_name}</b><span class="badge">${a.reason}</span></div>
+          <div class="small mono mute">${a.start_date === a.end_date ? a.start_date : `${a.start_date} → ${a.end_date}`} · ${a.periods ? formatPeriodsRange(a.periods) : 'Tam Gün'}</div>
+          ${a.note && html`<div class="small mute">${a.note}</div>`}
+          <div class="row" style="gap:6px">
+            <button class="sm grow" style="justify-content:center" onClick=${() => onOpenDate(a.start_date)}>O Güne Git</button>
+            <button class="sm" onClick=${() => setEditingAbs(a)}>Düzenle</button>
+            <button class="sm danger" onClick=${() => del(a.id)}>Sil</button>
+          </div>
+        </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Kayıtlı izin bulunmuyor.</div>`}
       </div>
     </div>
     ${editingAbs && html`<${AbsenceEditModal}
@@ -1060,6 +1217,12 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
   const activeClass = selClass || schoolData.classNames[0] || '';
 
   return html`<div class="stack">
+    <div class="page-head">
+      <div>
+        <h1>Program & Nöbet</h1>
+        <div class="sub">PDF ders programı ve nöbet çizelgelerinizi yükleyin, öğretmenleri veya hücreleri tek tıkla düzenleyin.</div>
+      </div>
+    </div>
     <div class="tabs-sub">
       <button class=${sub === 'pdf' ? 'on' : ''} onClick=${() => setSub('pdf')}>PDF Yükle & İncele</button>
       <button class=${sub === 'teachers' ? 'on' : ''} onClick=${() => setSub('teachers')}>Öğretmenler (${schoolData.teachers.length})</button>
@@ -1117,7 +1280,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
       <form class="row" onSubmit=${addTeacher}>
         <input class="grow" required placeholder="Ad Soyad" value=${newTeacher.name} onInput=${e => setNewTeacher(x => ({ ...x, name: e.target.value }))} />
         <input class="grow" placeholder="Branş" value=${newTeacher.branch} onInput=${e => setNewTeacher(x => ({ ...x, branch: e.target.value }))} />
-        <input style="max-width:110px" placeholder="Sınıf Ögr." value=${newTeacher.homeroom} onInput=${e => setNewTeacher(x => ({ ...x, homeroom: e.target.value }))} />
+        <input class="grow" placeholder="Sınıf Ögr." value=${newTeacher.homeroom} onInput=${e => setNewTeacher(x => ({ ...x, homeroom: e.target.value }))} />
         <button class="primary">+ Ekle</button>
       </form>
       <div class="table-wrap">
@@ -1134,7 +1297,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
                 <td class="small">${td || '—'}</td>
                 <td class="mono">${hs}</td>
                 <td><label class="chk"><input type="checkbox" checked=${!!t.exclude_auto} onChange=${() => toggleExclude(t)} /> Hariç</label></td>
-                <td class="row end" style="flex-wrap:nowrap;gap:4px">
+                <td class="row end" style="gap:4px">
                   <button class="sm" onClick=${() => setEditingTeacher({ ...t })}>Düzenle</button>
                   <button class="sm danger" onClick=${() => deleteTeacher(t)}>Sil</button>
                 </td>
@@ -1293,13 +1456,15 @@ function ReportsView({ toast }) {
   const maxLoad = useMemo(() => Math.max(1, ...(data?.summary || []).map(r => r.assignedTotal)), [data]);
 
   return html`<div class="stack">
-    <div class="row between">
-      <div class="row">
-        <label style="display:flex;align-items:center;gap:8px">Ay: <input type="month" style="width:auto" value=${ym} onChange=${e => setYm(e.target.value)} /></label>
+    <div class="page-head">
+      <div>
+        <h1>Aylık Raporlar</h1>
+        <div class="sub">Öğretmen bazlı doldurulan ders, yedek nöbet ve izin özetini inceleyin veya Excel olarak indirin.</div>
       </div>
-      <div class="row">
-        <button class="primary" disabled=${!data} onClick=${() => exportMonthlyXlsx(data)}>Excel İndir (.xlsx)</button>
-        <button onClick=${() => window.print()}>Yazdır</button>
+      <div class="page-actions">
+        <input type="month" style="width:auto" value=${ym} onChange=${e => setYm(e.target.value)} aria-label="Ay seçin" />
+        <button class="primary" disabled=${!data} onClick=${() => exportMonthlyXlsx(data)}>${ic('download', 16)} Excel (.xlsx)</button>
+        <button onClick=${() => window.print()}>${ic('printer', 16)} Yazdır</button>
       </div>
     </div>
 
@@ -1441,8 +1606,14 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
   }
 
   return html`<div class="stack" style="max-width:860px">
+    <div class="page-head">
+      <div>
+        <h1>Ayarlar & Yedek</h1>
+        <div class="sub">Okul bilgileri, görevlendirme öncelik kuralları, zil saatleri ve JSON yedekleme.</div>
+      </div>
+    </div>
     <form class="card stack" onSubmit=${save}>
-      <h2>Okul Bilgileri & Görevlendirme Kuralları</h2>
+      <h2 style="margin:0">Okul Bilgileri & Görevlendirme Kuralları</h2>
       <div class="fields">
         <label>Okul Adı<input required value=${form.name} onInput=${e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
         <label>İlçe / Kaymakamlık<input value=${form.district} onInput=${e => setForm(f => ({ ...f, district: e.target.value }))} /></label>
@@ -1545,7 +1716,7 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
 }
 
 // --- LİSANS & ÖDEME (HAVALE/EFT + GİDER PUSULASI) ---
-function LicenseView({ license, cfg, onLicenseChange, onOpenLegal, toast }) {
+function LicenseView({ license, cfg, isSuper, onGoAdmin, onLicenseChange, onOpenLegal, toast }) {
   const [d, setD] = useState(null);
   const [payer, setPayer] = useState('kisi');
   const [payerName, setPayerName] = useState('');
@@ -1561,7 +1732,7 @@ function LicenseView({ license, cfg, onLicenseChange, onOpenLegal, toast }) {
 
   const copy = async (txt, msg = 'Kopyalandı.') => {
     try { await navigator.clipboard.writeText(txt); toast(msg, 'ok'); }
-    catch { toast('Kopyalanamadı.', 'bad'); }
+    catch { toast('Kopyalanamadı, elle seçin.', 'bad'); }
   };
 
   async function act(path, body, msg) {
@@ -1587,7 +1758,7 @@ function LicenseView({ license, cfg, onLicenseChange, onOpenLegal, toast }) {
   const stopajRate = d?.stopaj ?? cfg?.stopaj ?? 0.17;
   const kurumGross = Math.round((kurumPrice / (1 - stopajRate)) * 100) / 100;
   const kurumStopaj = Math.round((kurumGross - kurumPrice) * 100) / 100;
-  const payLine = (k, v, copyVal) => html`<div class="pay-line"><span class="mute">${k}</span><b>${v}</b>${copyVal && html`<button type="button" class="sm" onClick=${() => copy(copyVal)}>Kopyala</button>`}</div>`;
+  const payLine = (k, v, copyVal) => html`<div class="pay-line"><span class="mute">${k}</span><b>${v}</b>${copyVal && html`<button type="button" class="sm" onClick=${() => copy(copyVal)}>${ic('copy', 14)} Kopyala</button>`}</div>`;
   const desc = o && `${o.name} bedeli (DersNöbet bilgisayar programı kullanım lisansı, GVK md. 18), sipariş ${o.ref}`;
 
   const statusBadge = lic.status === 'active'
@@ -1598,93 +1769,118 @@ function LicenseView({ license, cfg, onLicenseChange, onOpenLegal, toast }) {
         ? html`<span class="badge bad">Askıda</span>`
         : html`<span class="badge bad">${lic.status === 'expired' ? 'Süresi Doldu' : 'Deneme Hakkı Doldu'}</span>`;
 
-  return html`<div class="stack" style="max-width:860px">
-    <div class="card stack">
-      <div class="row between">
-        <h2 style="margin:0">Lisans & Ödeme</h2>
-        ${statusBadge}
+  return html`<div class="stack" style="max-width:840px">
+    <div class="page-head">
+      <div>
+        <h1>Lisans & Ödeme</h1>
+        <div class="sub">Ödeme banka havalesi veya EFT ile yapılır. Okulunuz gider pusulasıyla %10 indirimli ödeyebilir.</div>
       </div>
-      <div class="small mute">
-        ${lic.status === 'active' && lic.until
-          ? `Aktif lisans bitiş tarihi: ${new Date(lic.until).toLocaleDateString('tr-TR')}${lic.pending ? ' (ödeme onayı bekleniyor)' : ''} · Tüm çıktılar filigransız, sınırsız görevlendirme.`
-          : lic.status === 'trial'
-            ? `Deneme sürümündesiniz: kalan ${lic.trialLeft}/${lic.trialLimit} görevlendirme hakkı. Deneme çıktıları DENEME SÜRÜMÜ filigranı taşır.`
-            : lic.status === 'blocked'
-              ? (lic.docHold ? 'Gider pusulası örneği yüklenmediği için lisansınız askıda. Aşağıdan belgeyi yükleyince otomatik açılır.' : 'Hesabınız askıda. Satıcıyla iletişime geçin.')
-              : `Deneme/lisans süreniz sona erdi. Sınırsız ve filigransız kullanım için yıllık okul lisansını (${tl(price)}) aktifleştirebilirsiniz.`}
-      </div>
+      ${statusBadge}
+    </div>
 
-      ${!d ? html`<div class="mute small">Yükleniyor...</div>`
-      : !d.open && !o ? html`<div class="notice warn">Online satış henüz açılmadı.${d.contact ? ` Lisans için iletişim: ${d.contact}` : ''}</div>`
-      : o ? html`<div class="stack">
-          <div class="row between">
-            <b>${o.name}</b>
-            <span class=${'badge ' + (o.status === 'bildirildi' ? 'warn' : '')}>${o.status === 'bildirildi' ? 'Ödeme Onayı Bekleniyor' : 'Ödeme Bekleniyor'}</span>
-          </div>
-          ${o.status === 'bekliyor'
-            ? html`<ol class="small" style="margin:0;padding-left:20px">
-                <li>Aşağıdaki hesaba <b>${tl(o.net)}</b> gönderin.</li>
-                <li>Havale/EFT açıklamasına yalnızca <b>${o.ref}</b> yazın.</li>
-                <li>Ödemeyi gönderdikten sonra <b>Ödemeyi yaptım</b> düğmesine basın.</li>
-              </ol>`
-            : html`<div class="notice ok small">${new Date(o.notified).toLocaleDateString('tr-TR')} tarihinde ödeme bildiriminiz alındı. Hesaba geçince lisansınız onaylanır (genellikle aynı gün).</div>`}
+    <div class=${'notice ' + (lic.status === 'active' ? 'ok' : (lic.status === 'trial' ? 'warn' : 'bad'))}>
+      ${lic.status === 'active' && lic.until
+        ? html`<b>Lisansınız aktif.</b> Bitiş tarihi: <b>${new Date(lic.until).toLocaleDateString('tr-TR')}</b>${lic.pending ? ' (ödeme onayı bekleniyor)' : ''}. Tüm çıktılar filigransız, kullanım sınırsız.`
+        : lic.status === 'trial'
+          ? html`<b>Deneme sürümündesiniz:</b> kalan <b>${lic.trialLeft}/${lic.trialLimit}</b> görevlendirme hakkı. Çıktılar <b>DENEME SÜRÜMÜ</b> filigranı taşır.`
+          : lic.status === 'blocked'
+            ? (lic.docHold ? 'Gider pusulası örneği yüklenmediği için lisansınız askıda. Aşağıdan belgeyi yükleyince otomatik açılır.' : 'Hesabınız askıya alındı. Satıcıyla iletişime geçin.')
+            : html`<b>Deneme/lisans süreniz sona erdi.</b> Sınırsız ve filigransız kullanım için yıllık okul lisansını (${tl(price)}) etkinleştirin.`}
+    </div>
+
+    <div class="plans">
+      <div class="plan">
+        <div class="row between"><h3 style="margin:0">Ücretsiz Deneme</h3><span class="badge warn">${lic.trialLimit ?? 3} hak</span></div>
+        <div class="price-val">0 TL</div>
+        <div class="small mute">Başlangıçta her okula bir kez</div>
+        <ul>
+          <li>${ic('check', 15)} <span>${lic.trialLimit ?? 3} gerçek görevlendirme hakkı</span></li>
+          <li>${ic('check', 15)} <span>PDF yükleme & inceleme stüdyosu</span></li>
+          <li>${ic('alert', 15)} <span>Tüm çıktılar filigranlı (DENEME SÜRÜMÜ)</span></li>
+        </ul>
+      </div>
+      <div class="plan featured">
+        <div class="row between"><h3 style="margin:0;color:var(--ok)">Okul Yıllık Lisansı</h3><span class="badge ok">Önerilen</span></div>
+        <div class="price-val ok">${tl(price)} <span class="small mute" style="font-family:inherit;font-weight:500">/ yıl</span></div>
+        <div class="small mute">Okul / OAB ödemesinde indirimli: <b>${tl(kurumPrice)} net</b></div>
+        <ul>
+          <li>${ic('check', 15)} <span>Sınırsız boş ders ve yedek nöbet atama</span></li>
+          <li>${ic('check', 15)} <span>Filigransız PNG kart, WhatsApp, A4 imza föyü & Excel</span></li>
+          <li>${ic('check', 15)} <span>12 ay tam erişim ve günlük otomatik yedek</span></li>
+          <li>${ic('check', 15)} <span>Kurum ödemesinde gider pusulası (GVK md. 18)</span></li>
+        </ul>
+      </div>
+    </div>
+
+    ${!d ? html`<div class="card mute small">Ödeme bilgileri yükleniyor...</div>`
+    : o ? html`<div class="card stack">
+        <div class="row between">
+          <h2 style="margin:0">${o.name}</h2>
+          <span class=${'badge ' + (o.status === 'bildirildi' ? 'warn' : '')}>${o.status === 'bildirildi' ? 'Ödeme Onayı Bekleniyor' : 'Ödeme Bekleniyor'}</span>
+        </div>
+        ${o.status === 'bekliyor'
+          ? html`<ol class="pay-steps">
+              <li>Aşağıdaki hesaba <b>${tl(o.net)}</b> gönderin.</li>
+              <li>Havale/EFT açıklamasına yalnızca <b>${o.ref}</b> yazın. Bu kod ödemenin okulunuza ait olduğunu gösterir.</li>
+              <li>Ödemeyi gönderdikten sonra <b>Ödemeyi yaptım</b> düğmesine basın.</li>
+            </ol>`
+          : html`<div class="notice ok small">${new Date(o.notified).toLocaleDateString('tr-TR')} tarihinde ödeme bildirdiniz. Ödeme hesabımıza geçince lisansınız onaylanır; genellikle aynı gün içinde.</div>`}
+        <div class="pay-box">
+          ${payLine('Alıcı', s.name, s.name)}
+          ${payLine('IBAN', s.iban, s.iban.replace(/\s/g, ''))}
+          ${payLine('Gönderilecek Tutar', tl(o.net), String(o.net))}
+          ${payLine('Açıklama Kodu', o.ref, o.ref)}
+        </div>
+        ${o.payer === 'kurum' && html`<div class="stack">
+          <h3 style="margin:0">Okul / Okul Aile Birliği Ödemesi (Gider Pusulası)</h3>
+          <p class="small" style="margin:0">Satıcı fatura düzenlemez (GVK md. 18 — kendi yazdığımız bilgisayar programının lisansı). İndirimli net: <b>${tl(o.net)}</b>. Gider pusulası brüt <b>${tl(o.gross)}</b> üzerinden düzenlenir: ${tl(o.net)} hesabımıza yatırılır, ${tl(o.stopaj)} (%${pct}) stopajı kurum vergi dairesine öder.</p>
+          <div class="notice bad small"><b>Önemli:</b> İmzalı gider pusulası örneği ödemeden sonra <b>${d.docDays} gün içinde</b> aşağıdan yüklenmelidir. Yüklenmezse lisans askıya alınır.</div>
           <div class="pay-box">
-            ${payLine('Alıcı', s.name, s.name)}
-            ${payLine('IBAN', s.iban, s.iban.replace(/\s/g, ''))}
-            ${payLine('Gönderilecek Tutar', tl(o.net), String(o.net))}
-            ${payLine('Açıklama Kodu', o.ref, o.ref)}
+            ${payLine('Satıcı Adı Soyadı', s.name)}
+            ${payLine('T.C. Kimlik No', s.tckn || ('Satıcıdan isteyin: ' + (d.contact || '')))}
+            ${payLine('Adres', s.address || ('Satıcıdan isteyin: ' + (d.contact || '')))}
+            ${payLine('Gider Pusulası Brüt', tl(o.gross))}
+            ${payLine(`Stopaj (%${pct})`, tl(o.stopaj))}
+            ${payLine('Açıklama', desc)}
           </div>
-          ${o.payer === 'kurum' && html`<div class="stack">
-            <b>Okul / Kurum Ödemesi (Gider Pusulası — GVK md. 18)</b>
-            <p class="small" style="margin:0">Satıcı fatura düzenlemez. Kurumlara indirimli net tutar: <b>${tl(o.net)}</b>. Gider pusulası brüt <b>${tl(o.gross)}</b> üzerinden düzenlenir; ${tl(o.stopaj)} (%${pct}) gelir vergisi stopajını kurum vergi dairesine öder, ${tl(o.net)} satıcının hesabına yatırılır.</p>
-            <div class="notice bad small"><b>Önemli:</b> İmzalı gider pusulası örneği ödemeden sonra <b>${d.docDays} gün içinde</b> aşağıdan sisteme yüklenmelidir. Yüklenmezse lisans askıya alınır.</div>
-            <div class="pay-box">
-              ${payLine('Satıcı Adı Soyadı', s.name)}
-              ${payLine('T.C. Kimlik No', s.tckn || ('Satıcıdan isteyin: ' + (d.contact || '')))}
-              ${payLine('Adres', s.address || ('Satıcıdan isteyin: ' + (d.contact || '')))}
-              ${payLine('Gider Pusulası Brüt', tl(o.gross))}
-              ${payLine(`Stopaj (%${pct})`, tl(o.stopaj))}
-              ${payLine('Açıklama', desc)}
+          <div><button type="button" onClick=${() => copy(`Gider pusulası bilgileri\nSatıcı: ${s.name}\nT.C. kimlik no: ${s.tckn || '-'}\nAdres: ${s.address || '-'}\nIBAN: ${s.iban}\nBrüt tutar: ${tl(o.gross)}\nStopaj (%${pct}): ${tl(o.stopaj)}\nÖdenecek net tutar: ${tl(o.net)}\nAçıklama: ${desc}`, 'Muhasebe bilgileri kopyalandı.')}>${ic('copy', 15)} Tüm bilgileri kopyala (muhasebe için)</button></div>
+        </div>`}
+        ${o.status === 'bekliyor' && html`<div class="row">
+          <button type="button" class="primary big" disabled=${busy} onClick=${() => confirm(`${tl(o.net)} tutarındaki ödemeyi ${o.ref} açıklamasıyla gönderdiniz mi?`) && act('/api/pay/notify', { ref: o.ref }, 'Ödeme bildiriminiz alındı.')}>${ic('check', 16)} Ödemeyi yaptım</button>
+          <button type="button" class="danger" disabled=${busy} onClick=${() => confirm('Sipariş iptal edilsin mi?') && act('/api/pay/cancel', { ref: o.ref }, 'Sipariş iptal edildi.')}>Siparişi iptal et</button>
+        </div>`}
+      </div>`
+    : html`<div class="card stack">
+        <h2 style="margin:0">Kim ödeyecek?</h2>
+        <div class="pay-plans">
+          <label class=${'pay-plan' + (payer === 'kisi' ? ' on' : '')}>
+            <input type="radio" name="payer" checked=${payer === 'kisi'} onChange=${() => setPayer('kisi')} />
+            <div class="pp-body">
+              <b>Ben ödeyeceğim — ${tl(price)}</b>
+              <small>Kendi hesabınızdan havale veya EFT (tüm vergiler dahil)</small>
             </div>
-            <div><button type="button" onClick=${() => copy(`Gider pusulası bilgileri\nSatıcı: ${s.name}\nT.C. kimlik no: ${s.tckn || '-'}\nAdres: ${s.address || '-'}\nIBAN: ${s.iban}\nBrüt tutar: ${tl(o.gross)}\nStopaj (%${pct}): ${tl(o.stopaj)}\nÖdenecek net tutar: ${tl(o.net)}\nAçıklama: ${desc}`, 'Muhasebe bilgileri kopyalandı.')}>Tüm bilgileri kopyala (muhasebe için)</button></div>
-          </div>`}
-          ${o.status === 'bekliyor' && html`<div class="row">
-            <button type="button" class="primary" disabled=${busy} onClick=${() => confirm(`${tl(o.net)} tutarındaki ödemeyi ${o.ref} açıklamasıyla gönderdiniz mi?`) && act('/api/pay/notify', { ref: o.ref }, 'Ödeme bildiriminiz alındı.')}>Ödemeyi yaptım</button>
-            <button type="button" class="danger" disabled=${busy} onClick=${() => confirm('Sipariş iptal edilsin mi?') && act('/api/pay/cancel', { ref: o.ref }, 'Sipariş iptal edildi.')}>Siparişi iptal et</button>
-          </div>`}
-        </div>`
-      : html`<div class="stack">
-          <div class="card tight" style="border-color:var(--ok);background:var(--ok2)">
-            <div class="row between">
-              <div>
-                <h3 style="margin:0;color:var(--ok)">Yıllık Okul Lisansı</h3>
-                <div class="small" style="margin-top:4px">Sınırsız boş ders ve nöbet eşleştirme · Filigransız PNG kart, WhatsApp, A4 imza föyü & Excel raporu · PDF içe aktarma ve canlı inceleme stüdyosu · 12 ay tam erişim.</div>
-              </div>
-              <div style="text-align:right;white-space:nowrap">
-                <div style="font-size:1.5rem;font-weight:800;color:var(--ok)">${tl(price)}</div>
-                <div class="small mute">yıllık · tek seferlik</div>
-              </div>
+          </label>
+          <label class=${'pay-plan' + (payer === 'kurum' ? ' on' : '')}>
+            <input type="radio" name="payer" checked=${payer === 'kurum'} onChange=${() => setPayer('kurum')} />
+            <div class="pp-body">
+              <b>Okul / Okul Aile Birliği — ${tl(kurumPrice)} net</b>
+              <small>Okullara indirimli, gider pusulası ile (GVK md. 18)</small>
             </div>
-          </div>
+          </label>
+        </div>
 
-          <div class="fields">
-            <label>Kim ödeyecek?
-              <select value=${payer} onChange=${e => setPayer(e.target.value)}>
-                <option value="kisi">Kişisel / Bireysel Ödeme — ${tl(price)}</option>
-                <option value="kurum">Okul / Kurum Ödemesi (Gider Pusulası — ${tl(kurumPrice)} net)</option>
-              </select>
-            </label>
-            <label>${payer === 'kurum' ? 'Ödemeyi yapacak kurumun adı' : 'Havaleyi gönderecek kişinin adı soyadı'}
-              <input value=${payerName} onInput=${e => setPayerName(e.target.value)} placeholder=${payer === 'kurum' ? 'Örn: Atatürk Lisesi Okul Aile Birliği' : 'Ad Soyad'} />
-            </label>
-          </div>
+        ${payer === 'kurum' && html`<div class="stack">
+          <div class="notice warn small">Okul ödemesinde indirimli fiyat <b>${tl(kurumPrice)}</b> (hesabımıza yatırılır). Ayrıca kurum <b>${tl(kurumStopaj)}</b> (%${pct}) gelir vergisi stopajını vergi dairesine öder; gider pusulası brüt tutarı <b>${tl(kurumGross)}</b> olur.</div>
+          <div class="notice bad small"><b>Önemli:</b> İmzalı gider pusulası örneği ödemeden sonra <b>${d.docDays} gün içinde</b> sisteme yüklenmelidir${d.contact ? ` (${d.contact})` : ''}. Belge yüklenmezse lisans askıya alınır.</div>
+        </div>`}
 
-          <div class="notice ${payer === 'kurum' ? 'warn' : 'ok'} small">
-            <b>Toplam: ${tl(payer === 'kurum' ? kurumPrice : price)} / yıl</b>
-            ${payer === 'kurum'
-              ? html` (kurumlara indirimli net tutar) — Ayrıca kurum ${tl(kurumStopaj)} (%${pct}) stopajı vergi dairesine öder; gider pusulası brüt tutarı <b>${tl(kurumGross)}</b> olur. İmzalı gider pusulası <b>${d.docDays} gün</b> içinde yüklenmelidir.`
-              : html` (tüm vergiler dahil, ek ücret yok).`}
-          </div>
+        ${!d.open ? html`<div class="notice warn stack">
+          <div><b>Online ödeme bilgileri henüz tanımlanmadı.</b> Lisans için iletişime geçebilirsiniz${d.contact ? `: ${d.contact}` : ''}${cfg?.email ? ` · ${cfg.email}` : ''}.</div>
+          ${isSuper && html`<div><button type="button" class="sm primary" onClick=${onGoAdmin}>${ic('settings', 14)} Yönetim'den IBAN Bilgilerini Gir →</button></div>`}
+        </div>` : html`<div class="stack">
+          <label>${payer === 'kurum' ? 'Ödemeyi yapacak kurumun adı' : 'Havaleyi gönderecek kişinin adı soyadı'}
+            <input value=${payerName} onInput=${e => setPayerName(e.target.value)} placeholder=${payer === 'kurum' ? 'Örn: Atatürk Lisesi Okul Aile Birliği' : 'Ad Soyad'} />
+          </label>
 
           <label class="chk" style="align-items:flex-start">
             <input type="checkbox" checked=${ok[0]} onChange=${e => setOk([e.target.checked, ok[1]])} />
@@ -1696,38 +1892,45 @@ function LicenseView({ license, cfg, onLicenseChange, onOpenLegal, toast }) {
           </label>
 
           <div class="row">
-            <button type="button" class="primary" disabled=${busy} onClick=${() => {
+            <button type="button" class="primary big" disabled=${busy} onClick=${() => {
               if (!ok[0] || !ok[1]) return toast('Devam etmek için iki onay kutusunu da işaretleyin.', 'bad');
               if (payerName.trim().length < 3) return toast('Ödeyen kişi veya kurum adını girin.', 'bad');
               act('/api/pay/order', { payer, payerName: payerName.trim(), consent: d.terms });
-            }}>Ödeme Bilgilerini Göster</button>
-            <span class="small mute">Havale / EFT ile ödeme (kartlı ödeme şu an yok).</span>
+            }}>${ic('card', 16)} Ödeme Bilgilerini Göster</button>
+            <span class="small mute">Kartla ödeme şu an yok.</span>
           </div>
         </div>`}
-
-      ${(d?.docs || []).map(x => html`<div class="card tight stack" key=${x.ref} style="border-color:var(--warn)">
-        <div class="row between">
-          <b>Gider Pusulası Bekleniyor</b>
-          <span class="badge warn">${x.ref}</span>
-        </div>
-        <div class="small">İmzalı gider pusulası örneğini yükleyin (PDF, JPG veya PNG, en fazla 5 MB). ${x.docDue ? html`<b>Son gün: ${new Date(x.docDue).toLocaleDateString('tr-TR')}.</b>` : ''}</div>
-        <label class="btn" style="align-self:flex-start;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:var(--ok);color:#fff;padding:8px 14px;border-radius:9px;font-weight:600;font-size:.88rem">
-          Gider Pusulasını Yükle
-          <input type="file" accept="application/pdf,image/jpeg,image/png" hidden disabled=${busy} onChange=${e => {
-            const file = e.target.files[0]; e.target.value = '';
-            if (!file) return;
-            if (file.size > 5e6) return toast('Dosya 5 MB’tan büyük.', 'bad');
-            const rd = new FileReader();
-            rd.onload = () => act('/api/pay/doc', { ref: x.ref, name: file.name, type: file.type, data: String(rd.result).split(',')[1] }, 'Gider pusulası yüklendi. Teşekkürler.');
-            rd.readAsDataURL(file);
-          }} />
-        </label>
-      </div>`)}
-
-      ${d?.history?.length > 0 && html`<div class="small mute">
-        <b>Ödeme Geçmişi:</b> ${d.history.map(h => `${new Date(h.done).toLocaleDateString('tr-TR')} · ${h.name} · ${tl(h.amount)} · ${h.ref}`).join(' | ')}
       </div>`}
-    </div>
+
+    ${(d?.docs || []).map(x => html`<div class="card tight stack" key=${x.ref} style="border-color:var(--warn)">
+      <div class="row between">
+        <b>Gider Pusulası Bekleniyor</b>
+        <span class="badge warn">${x.ref}</span>
+      </div>
+      <div class="small">İmzalı gider pusulası örneğini yükleyin (PDF, JPG veya PNG, en fazla 5 MB). ${x.docDue ? html`<b>Son gün: ${new Date(x.docDue).toLocaleDateString('tr-TR')}.</b>` : ''}</div>
+      <label class="btn primary" style="align-self:flex-start;cursor:pointer">
+        ${ic('upload', 15)} Gider Pusulasını Yükle
+        <input type="file" accept="application/pdf,image/jpeg,image/png" hidden disabled=${busy} onChange=${e => {
+          const file = e.target.files[0]; e.target.value = '';
+          if (!file) return;
+          if (file.size > 5e6) return toast('Dosya 5 MB’tan büyük.', 'bad');
+          const rd = new FileReader();
+          rd.onload = () => act('/api/pay/doc', { ref: x.ref, name: file.name, type: file.type, data: String(rd.result).split(',')[1] }, 'Gider pusulası yüklendi. Teşekkürler.');
+          rd.readAsDataURL(file);
+        }} />
+      </label>
+    </div>`)}
+
+    ${d?.history?.length > 0 && html`<div class="card stack">
+      <h3 style="margin:0">Ödeme Geçmişi</h3>
+      <div class="pay-box">
+        ${d.history.map(h => html`<div class="pay-line" key=${h.ref}>
+          <span class="mute">${new Date(h.done).toLocaleDateString('tr-TR')}</span>
+          <b>${h.name}</b>
+          <span class="mono" style="width:auto">${tl(h.amount)} · ${h.ref}</span>
+        </div>`)}
+      </div>
+    </div>`}
   </div>`;
 }
 
@@ -1874,9 +2077,14 @@ function AdminView({ toast }) {
   const ST_LABEL = { active: ['Lisanslı', 'ok'], trial: ['Deneme', 'warn'], trial_over: ['Deneme Bitti', 'bad'], expired: ['Süresi Doldu', 'bad'], blocked: ['Askıda', 'bad'] };
 
   return html`<div class="stack">
-    <div class="row between">
-      <h2 style="margin:0">Site Yönetimi</h2>
-      <button class="sm" onClick=${load} disabled=${loading}>${loading ? 'Yükleniyor...' : 'Yenile'}</button>
+    <div class="page-head">
+      <div>
+        <h1>Site Yönetimi</h1>
+        <div class="sub">Ödeme onayları, IBAN/satıcı ayarları ve tüm okul hesaplarını buradan yönetin.</div>
+      </div>
+      <div class="page-actions">
+        <button class="sm" onClick=${load} disabled=${loading}>${ic('refresh', 14)} ${loading ? 'Yükleniyor...' : 'Yenile'}</button>
+      </div>
     </div>
 
     <div class="stats">
@@ -1884,7 +2092,6 @@ function AdminView({ toast }) {
       <div class="stat ok"><b>${data.totals.active}</b><span>Lisanslı</span></div>
       <div class="stat warn"><b>${data.totals.trial}</b><span>Denemede</span></div>
       <div class="stat bad"><b>${data.totals.opportunity}</b><span>Satış Fırsatı</span></div>
-      <div class="stat"><b>${data.totals.assignments}</b><span>Görevlendirme</span></div>
     </div>
 
     <${PayAdmin} orders=${data.orders} settings=${data.settings} reload=${load} toast=${toast} />
@@ -1893,8 +2100,8 @@ function AdminView({ toast }) {
       <div class="row between">
         <h3 style="margin:0">Kurumlar (${orgs.length})</h3>
         <div class="row">
-          <input placeholder="Ara: okul, ilçe, e-posta" style="width:210px" value=${qStr} onInput=${e => setQStr(e.target.value)} />
-          <select style="width:140px" value=${filter} onChange=${e => setFilter(e.target.value)}>
+          <input class="grow" placeholder="Ara: okul, ilçe, e-posta" style="max-width:220px" value=${qStr} onInput=${e => setQStr(e.target.value)} />
+          <select style="width:auto" value=${filter} onChange=${e => setFilter(e.target.value)}>
             <option value="">Tümü</option>
             <option value="active">Lisanslı</option>
             <option value="trial">Deneme</option>
@@ -1903,9 +2110,9 @@ function AdminView({ toast }) {
           </select>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap desk-only">
         <table>
-          <thead><tr><th>Okul / E-posta</th><th>Öğretmen</th><th>Deneme</th><th>Durum</th><th>Bitiş</th><th style="min-width:250px">Hızlı İşlem</th></tr></thead>
+          <thead><tr><th>Okul / E-posta</th><th>Öğretmen</th><th>Deneme</th><th>Durum</th><th>Bitiş</th><th>Hızlı İşlem</th></tr></thead>
           <tbody>
             ${orgs.length ? orgs.map(o => {
               const lic = o.license || {};
@@ -1928,6 +2135,22 @@ function AdminView({ toast }) {
           </tbody>
         </table>
       </div>
+      <div class="mob-only">
+        ${orgs.length ? orgs.map(o => {
+          const lic = o.license || {};
+          const [lbl, cls] = ST_LABEL[lic.status] || [lic.status, ''];
+          return html`<div key=${o.id} class="lesson-card">
+            <div class="row between"><b>${o.name}</b><span class=${'badge ' + cls}>${lbl}</span></div>
+            <div class="small mute">${[o.district, o.owner].filter(Boolean).join(' · ')}</div>
+            <div class="small mono">Öğretmen: ${o.teacher_count} · Deneme: ${lic.trialUsed ?? 0}/${lic.trialLimit ?? 3}${lic.until ? ` · ${new Date(lic.until).toLocaleDateString('tr-TR')}` : ''}</div>
+            <div class="row" style="gap:5px">
+              <button class="sm primary" onClick=${() => updateOrg(o.id, { plan: 'okul', months: 12 }, `${o.name}: +12 ay lisans eklendi.`)}>+12 ay</button>
+              <button class="sm" onClick=${() => updateOrg(o.id, { resetTrial: true }, `${o.name}: deneme hakkı sıfırlandı.`)}>Deneme 0</button>
+              <button class="sm danger" onClick=${() => updateOrg(o.id, { blocked: !o.blocked }, o.blocked ? `${o.name}: askı kaldırıldı.` : `${o.name}: askıya alındı.`)}>${o.blocked ? 'Aç' : 'Askıya al'}</button>
+            </div>
+          </div>`;
+        }) : html`<div class="small mute" style="text-align:center;padding:12px">Eşleşen kurum yok.</div>`}
+      </div>
     </div>
   </div>`;
 }
@@ -1938,10 +2161,17 @@ function App() {
   const [cfg, setCfg] = useState({ price: 400, kurumPrice: 360, stopaj: 0.17, trialLimit: 3, docDays: 40 });
   const [legalDoc, setLegalDoc] = useState(null);
   const [tab, setTab] = useState('daily');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [date, setDate] = useState(todayIso());
   const [schoolData, setSchoolData] = useState({ teachers: [], slots: [], duties: [], classNames: [], locations: [] });
   const [toastMsg, setToastMsg] = useState(null);
   const toastTimer = useRef(null);
+
+  const navTo = nextTab => {
+    setTab(nextTab);
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
 
   const toast = (msg, kind = '') => {
     setToastMsg({ msg, kind });
@@ -1970,6 +2200,7 @@ function App() {
     setTok('');
     setAuth({ loading: false, user: null, org: null, license: null });
     setSchoolData({ teachers: [], slots: [], duties: [], classNames: [], locations: [] });
+    setMenuOpen(false);
   }
 
   const lic = auth.license;
@@ -1997,87 +2228,135 @@ function App() {
       };
     }
     if (lic.status === 'trial_over') {
-      return { cls: 'bad', msg: `Deneme sürümündeki ${lic.trialLimit} görevlendirme hakkınız doldu. Devam etmek için yıllık lisans (${tl(lic.price)}) satın alın.`, cta: 'Lisans Satın Al' };
+      return { cls: 'bad', msg: `Deneme sürümündeki ${lic.trialLimit} görevlendirme hakkınız doldu. Devam etmek için yıllık lisans (${tl(lic.price)}) satın alın.`, cta: 'Lisans Al' };
     }
     if (lic.status === 'expired') {
-      return { cls: 'bad', msg: `Lisans süreniz doldu. Yenilemek için yıllık lisans (${tl(lic.price)}) alabilirsiniz.`, cta: 'Lisansı Yenile' };
+      return { cls: 'bad', msg: `Lisans süreniz doldu. Yenilemek için yıllık lisans (${tl(lic.price)}) alabilirsiniz.`, cta: 'Yenile' };
     }
     if (lic.docs > 0) {
       return { cls: 'warn', msg: 'Kurum ödemeniz için imzalı gider pusulası örneği henüz yüklenmedi.', cta: 'Belge Yükle' };
     }
     if (lic.status === 'trial') {
-      return { cls: 'warn', msg: `Deneme sürümü · Kalan hak: ${lic.trialLeft}/${lic.trialLimit} · Çıktılar filigranlıdır. Sınırsız kullanım: ${tl(lic.price)}/yıl.`, cta: 'Lisans Al' };
+      return { cls: 'warn', msg: `Deneme sürümü · Kalan hak: ${lic.trialLeft}/${lic.trialLimit} · Çıktılar filigranlıdır. Sınırsız: ${tl(lic.price)}/yıl.`, cta: 'Lisans Al' };
     }
     return null;
   })();
 
-  return html`<div>
-    <header class="top">
-      <div class="brand">
+  const licPill = !lic ? null
+    : lic.status === 'active'
+      ? html`<span class="badge ok">Lisanslı</span>`
+      : lic.status === 'trial'
+        ? html`<span class="badge warn">Deneme ${lic.trialLeft}/${lic.trialLimit}</span>`
+        : html`<span class="badge bad">Lisans Yok</span>`;
+
+  const navBtn = (id, icon, title, sub, extra) => html`<button type="button" class=${tab === id ? 'on' : ''} onClick=${() => navTo(id)}>
+    ${ic(icon, 18)}
+    <span class="tx"><span>${title}</span>${sub && html`<small>${sub}</small>`}</span>
+    ${extra}
+  </button>`;
+
+  return html`<div class=${'app-shell' + (menuOpen ? ' menu-open' : '')}>
+    <div class="side-backdrop no-print" onClick=${() => setMenuOpen(false)}></div>
+    <aside class="side no-print">
+      <div class="side-brand">
         <span class="brand-mark">D</span>
         <div>
-          <div style="line-height:1.1">DersNöbet</div>
-          <div class="small mute" style="font-weight:500">${auth.org?.name || ''}</div>
+          <b>DersNöbet</b>
+          <small>${auth.org?.name || 'Okul Yönetimi'}</small>
         </div>
       </div>
-      <nav class="nav">
-        <button class=${tab === 'daily' ? 'on' : ''} onClick=${() => setTab('daily')}>Günlük</button>
-        <button class=${tab === 'absences' ? 'on' : ''} onClick=${() => setTab('absences')}>Planlı İzinler</button>
-        <button class=${tab === 'import' ? 'on' : ''} onClick=${() => setTab('import')}>Program & Nöbet</button>
-        <button class=${tab === 'reports' ? 'on' : ''} onClick=${() => setTab('reports')}>Raporlar</button>
-        <button class=${tab === 'settings' ? 'on' : ''} onClick=${() => setTab('settings')}>Ayarlar</button>
-        <button class=${tab === 'license' ? 'on' : ''} onClick=${() => setTab('license')}>Lisans${lic && lic.status !== 'active' ? html` <span class="badge warn" style="margin-left:4px;font-size:.68rem">${lic.status === 'trial' ? `${lic.trialLeft}/${lic.trialLimit}` : '!'}</span>` : ''}</button>
-        ${auth.user.super === 1 && html`<button class=${tab === 'admin' ? 'on' : ''} onClick=${() => setTab('admin')}>Yönetim</button>`}
+
+      <nav class="side-nav">
+        <div class="side-section">Günlük İş Akışı</div>
+        ${navBtn('daily', 'clock', 'Günlük Görevlendirme', formatDateTr(date).short)}
+        ${navBtn('absences', 'calendar', 'Planlı İzinler', 'Rapor, sevk & görev')}
+        ${navBtn('import', 'upload', 'Program & Nöbet', schoolData.teachers.length ? `${schoolData.teachers.length} öğretmen` : 'PDF yükleyin')}
+        ${navBtn('reports', 'chart', 'Aylık Raporlar', 'Adalet & Excel')}
+
+        <div class="side-section">Hesap & Ayarlar</div>
+        ${navBtn('settings', 'settings', 'Ayarlar & Yedek', 'Kurallar & zil saatleri')}
+        ${navBtn('license', 'key', 'Lisans & Ödeme', lic?.status === 'active' && lic.until ? `${new Date(lic.until).toLocaleDateString('tr-TR')}'e kadar` : `${tl(cfg?.price || 400)} / yıl`, lic?.status === 'trial' ? html`<span class="badge warn">${lic.trialLeft}/${lic.trialLimit}</span>` : (lic && lic.status !== 'active' ? html`<span class="badge bad">!</span>` : null))}
+        ${auth.user.super === 1 && navBtn('admin', 'shield', 'Site Yönetimi', 'Ödemeler & okullar')}
       </nav>
-      <button class="sm" onClick=${logout}>Çıkış</button>
-    </header>
 
-    ${bannerInfo && tab !== 'license' && html`<div style="padding:0 16px">
-      <div class=${'lic-banner ' + bannerInfo.cls}>
-        <span>${bannerInfo.msg}</span>
-        <button class="sm primary" onClick=${() => setTab('license')}>${bannerInfo.cta}</button>
+      <div class="side-foot">
+        <button type="button" class="side-lic" onClick=${() => navTo('license')}>
+          ${licPill}
+          <span class="small">${lic?.status === 'active' ? 'Detay' : 'Yükselt →'}</span>
+        </button>
+        <div class="side-user">
+          <span>${auth.user.email}</span>
+          <button type="button" class="side-logout" onClick=${logout} title="Çıkış Yap">${ic('logout', 14)}</button>
+        </div>
       </div>
-    </div>`}
+    </aside>
 
-    <main class="wrap">
-      ${tab === 'daily' && html`<${DailyView}
-        date=${date}
-        setDate=${setDate}
-        teachers=${schoolData.teachers}
-        onNeedSchoolData=${loadSchool}
-        onGoImport=${() => setTab('import')}
-        onGoLicense=${() => setTab('license')}
-        onLicenseChange=${setLicense}
-        toast=${toast}
-      />`}
-      ${tab === 'absences' && html`<${AbsencesView}
-        teachers=${schoolData.teachers}
-        periodsPerDay=${auth.org?.settings?.periodsPerDay || 8}
-        onOpenDate=${d => { setDate(d); setTab('daily'); }}
-        toast=${toast}
-      />`}
-      ${tab === 'import' && html`<${ImportView}
-        schoolData=${schoolData}
-        reloadSchoolData=${loadSchool}
-        onGoDaily=${d => { setDate(d); setTab('daily'); }}
-        toast=${toast}
-      />`}
-      ${tab === 'reports' && html`<${ReportsView} toast=${toast} />`}
-      ${tab === 'settings' && html`<${SettingsView}
-        org=${auth.org}
-        user=${auth.user}
-        onOrgUpdated=${async org => { setAuth(a => ({ ...a, org })); await loadSchool(); }}
-        toast=${toast}
-      />`}
-      ${tab === 'license' && html`<${LicenseView}
-        license=${lic}
-        cfg=${cfg}
-        onLicenseChange=${setLicense}
-        onOpenLegal=${setLegalDoc}
-        toast=${toast}
-      />`}
-      ${tab === 'admin' && auth.user.super === 1 && html`<${AdminView} toast=${toast} />`}
-    </main>
+    <div class="main-col">
+      <header class="mob-top no-print">
+        <button type="button" class="icon ghost" aria-label="Menüyü aç" onClick=${() => setMenuOpen(true)}>${ic('menu', 21)}</button>
+        <span class="brand-mark" style="width:28px;height:28px;font-size:.92rem">D</span>
+        <div class="brand-title">
+          <b>DersNöbet</b>
+          <small>${auth.org?.name || ''}</small>
+        </div>
+        <button type="button" class="ghost sm" style="padding:2px" onClick=${() => navTo('license')}>${licPill}</button>
+      </header>
+
+      ${bannerInfo && tab !== 'license' && html`<div class=${'lic-banner no-print ' + bannerInfo.cls}>
+        <span>${bannerInfo.msg}</span>
+        <button class="sm primary" onClick=${() => navTo('license')}>${bannerInfo.cta}</button>
+      </div>`}
+
+      <main class="wrap">
+        ${tab === 'daily' && html`<${DailyView}
+          date=${date}
+          setDate=${setDate}
+          teachers=${schoolData.teachers}
+          onNeedSchoolData=${loadSchool}
+          onGoImport=${() => navTo('import')}
+          onGoLicense=${() => navTo('license')}
+          onLicenseChange=${setLicense}
+          toast=${toast}
+        />`}
+        ${tab === 'absences' && html`<${AbsencesView}
+          teachers=${schoolData.teachers}
+          periodsPerDay=${auth.org?.settings?.periodsPerDay || 8}
+          onOpenDate=${d => { setDate(d); navTo('daily'); }}
+          toast=${toast}
+        />`}
+        ${tab === 'import' && html`<${ImportView}
+          schoolData=${schoolData}
+          reloadSchoolData=${loadSchool}
+          onGoDaily=${d => { setDate(d); navTo('daily'); }}
+          toast=${toast}
+        />`}
+        ${tab === 'reports' && html`<${ReportsView} toast=${toast} />`}
+        ${tab === 'settings' && html`<${SettingsView}
+          org=${auth.org}
+          user=${auth.user}
+          onOrgUpdated=${async org => { setAuth(a => ({ ...a, org })); await loadSchool(); }}
+          toast=${toast}
+        />`}
+        ${tab === 'license' && html`<${LicenseView}
+          license=${lic}
+          cfg=${cfg}
+          isSuper=${auth.user.super === 1}
+          onGoAdmin=${() => navTo('admin')}
+          onLicenseChange=${setLicense}
+          onOpenLegal=${setLegalDoc}
+          toast=${toast}
+        />`}
+        ${tab === 'admin' && auth.user.super === 1 && html`<${AdminView} toast=${toast} />`}
+      </main>
+    </div>
+
+    <nav class="tabbar no-print" aria-label="Ana menü">
+      <button type="button" class=${tab === 'daily' ? 'on' : ''} onClick=${() => navTo('daily')}>${ic('clock', 19)}<span>Günlük</span></button>
+      <button type="button" class=${tab === 'absences' ? 'on' : ''} onClick=${() => navTo('absences')}>${ic('calendar', 19)}<span>İzinler</span></button>
+      <button type="button" class=${tab === 'import' ? 'on' : ''} onClick=${() => navTo('import')}>${ic('upload', 19)}<span>Program</span></button>
+      <button type="button" class=${tab === 'reports' ? 'on' : ''} onClick=${() => navTo('reports')}>${ic('chart', 19)}<span>Rapor</span></button>
+      <button type="button" class=${tab === 'license' ? 'on' : ''} onClick=${() => navTo('license')}>${ic('key', 19)}<span>Lisans</span></button>
+    </nav>
 
     <${LegalModal} doc=${legalDoc} cfg=${cfg} onClose=${() => setLegalDoc(null)} />
     ${toastMsg && html`<div class=${'toast ' + toastMsg.kind}>${toastMsg.msg}</div>`}

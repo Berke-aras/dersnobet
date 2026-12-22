@@ -82,7 +82,7 @@ export function LegalModal({ doc, cfg, onClose }) {
   if (!doc) return null;
   return html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
     <div class="card modal stack" style="max-width:760px;max-height:86vh;overflow:auto">
-      <div class="row between" style="position:sticky;top:0;background:var(--surface);padding-bottom:8px;border-bottom:1px solid var(--line)">
+      <div class="row between" style="position:sticky;top:0;background:var(--card);padding:8px 0;margin-top:-4px;border-bottom:1px solid var(--line);z-index:2">
         <span class="small mute">DersNöbet Yasal Bilgilendirme</span>
         <button type="button" class="sm" onClick=${onClose}>Kapat</button>
       </div>

@@ -102,7 +102,7 @@ export function DutyCellModal({ title, teachers, entries, TeacherPicker, onSave,
               ? html`<div class="small bad"><b>Eşleşmedi:</b> "${it.raw_name || it.teacher_name}" — aşağıdan doğru kişiyi seçin</div>`
               : html`<b>${it.teacher_name}</b>`}
           </div>
-          ${it.matched === false && html`<div style="min-width:210px">
+          ${it.matched === false && html`<div class="grow">
             <${TeacherPicker} teachers=${teachers} value="" onChange=${v => replaceEntry(idx, v)} placeholder="Öğretmen seç..." />
           </div>`}
           <button type="button" class="sm danger" onClick=${() => removeEntry(idx)}>Kaldır</button>
@@ -178,9 +178,9 @@ function IssueCard({ issue, draft, TeacherPicker, onFixDuty, onAddDutyTeacher, o
     </div>`}
 
     ${!issue.resolved && issue.type === 'uncertain_cell' && targetSlot && html`<div class="row" style="margin-top:10px;align-items:flex-end">
-      <label style="width:100px">Sınıf<input value=${slotCls} onInput=${e => setSlotCls(e.target.value)} placeholder="10/A" /></label>
-      <label style="width:120px">Ders Kodu<input value=${slotCode} onInput=${e => setSlotCode(e.target.value)} placeholder="MAT" /></label>
-      <label class="grow" style="min-width:140px">Ders Adı<input value=${slotName} onInput=${e => setSlotName(e.target.value)} placeholder="İsteğe bağlı" /></label>
+      <label class="grow">Sınıf<input value=${slotCls} onInput=${e => setSlotCls(e.target.value)} placeholder="10/A" /></label>
+      <label class="grow">Ders Kodu<input value=${slotCode} onInput=${e => setSlotCode(e.target.value)} placeholder="MAT" /></label>
+      <label class="grow">Ders Adı<input value=${slotName} onInput=${e => setSlotName(e.target.value)} placeholder="İsteğe bağlı" /></label>
       <button type="button" class="sm primary" onClick=${() => onFixSlot(targetSlot.id, { class_name: cleanName(slotCls).replace(/\s+/g, '').toLocaleUpperCase('tr-TR'), subject_code: cleanName(slotCode), subject_name: cleanName(slotName), confidence: 'high' })}>Kaydet & Onayla</button>
       <button type="button" class="sm danger" onClick=${() => onDeleteSlot(targetSlot.id)}>Hücreyi Sil</button>
     </div>`}
@@ -559,8 +559,8 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
           <label class="chk"><input type="checkbox" checked=${tOnlyWarn} onChange=${e => setTOnlyWarn(e.target.checked)} /> Sadece uyarılı olanlar</label>
         </div>
         <form class="row" onSubmit=${addDraftTeacher}>
-          <input style="width:170px" placeholder="Yeni öğretmen adı" value=${newTName} onInput=${e => setNewTName(e.target.value)} />
-          <input style="width:130px" placeholder="Branş" value=${newTBranch} onInput=${e => setNewTBranch(e.target.value)} />
+          <input class="grow" placeholder="Yeni öğretmen adı" value=${newTName} onInput=${e => setNewTName(e.target.value)} />
+          <input class="grow" placeholder="Branş" value=${newTBranch} onInput=${e => setNewTBranch(e.target.value)} />
           <button class="sm primary">+ Ekle</button>
         </form>
       </div>
@@ -585,7 +585,7 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
                   <span class=${'badge ' + (mismatch ? 'warn' : 'ok')}>${cnt}${t.expectedHours != null ? `/${t.expectedHours}` : ''}</span>
                 </td>
                 <td><input type="checkbox" checked=${!!t.exclude_auto} onChange=${e => updateTeacherField(t.name, 'exclude_auto', e.target.checked)} /></td>
-                <td class="row end" style="flex-wrap:nowrap;gap:4px">
+                <td class="row end" style="gap:4px">
                   <button type="button" class="sm" onClick=${() => { setSelTeacherName(t.name); setSchedView('teacher'); setStudioTab('schedule'); }}>Program</button>
                   <button type="button" class="sm danger" onClick=${() => deleteTeacher(t.name)}>Sil</button>
                 </td>
@@ -640,7 +640,7 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
       <div class="row between">
         <div class="small mute">Hücreye tıklayarak nöbetçileri düzenleyebilirsiniz. <span class="badge bad">? İsim</span> eşleşmeyen kayıttır.</div>
         <form class="row" onSubmit=${addLocation}>
-          <input style="width:170px" placeholder="Yeni nöbet yeri..." value=${newLocName} onInput=${e => setNewLocName(e.target.value)} />
+          <input class="grow" placeholder="Yeni nöbet yeri..." value=${newLocName} onInput=${e => setNewLocName(e.target.value)} />
           <button class="sm primary">+ Yer Ekle</button>
         </form>
       </div>
