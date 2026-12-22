@@ -536,6 +536,49 @@ h3 { font-size: 1rem; }
   }
 }
 
+.flow-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .flow-bar { grid-template-columns: 1fr; gap: 6px; }
+}
+.flow-step {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  border-radius: 11px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.flow-step:hover { border-color: var(--ok); }
+.flow-step.done { border-color: var(--ok-line); background: var(--ok2); }
+.flow-step.now { border-color: var(--accent); background: var(--accent2); }
+.flow-step .fs-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--card2);
+  color: var(--ink2);
+  font-weight: 800;
+  font-size: .82rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.flow-step.done .fs-num { background: var(--ok); color: #fff; }
+.flow-step.now .fs-num { background: var(--accent); color: #fff; }
+.flow-step .fs-tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.flow-step .fs-tx b { font-size: .88rem; color: var(--ink); }
+.flow-step .fs-tx small { font-size: .75rem; color: var(--mute); font-weight: 400; margin-top: 1px; }
+
 /* ===== BUTONLAR & FORMLAR ===== */
 button, .btn {
   font: inherit;

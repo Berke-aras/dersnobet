@@ -842,6 +842,11 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
   useEffect(() => { load(date); }, [date]);
 
   async function runAuto() {
+    if (dayData && !dayData.absences?.length) {
+      setShowAddAbs(true);
+      toast('Önce gelmeyen öğretmeni ekleyin — izin girişi açıldı.', 'warn');
+      return;
+    }
     try {
       const res = await api(`/api/day/${date}/auto-assign`, { method: 'POST', body: { includeDuties: true } });
       syncDay(res.day);
@@ -1026,6 +1031,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
       <div class="page-actions">
         <button class="accent" onClick=${() => setShowAddAbs(v => !v)}>${ic(showAddAbs ? 'x' : 'plus', 16)} ${showAddAbs ? 'Formu Kapat' : 'İzin Ekle'}</button>
         <button class="primary" onClick=${runAuto} disabled=${dayData?.weekend}>${ic('sparkles', 16)} Otomatik Eşleştir</button>
+        ${dayData?.activeAssignments?.length > 0 && html`<button class="dark" onClick=${() => downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad'))}>${ic('download', 15)} PNG Kart İndir</button>`}
         <button onClick=${resetAuto} title="Kilitli olmayan atamaları temizle">${ic('refresh', 15)} Sıfırla</button>
       </div>
     </div>
@@ -1041,6 +1047,35 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
         <button class="sm" onClick=${() => setDate(addDaysIso(todayIso(), 1))}>Yarın</button>
       </div>
     </div>
+
+    ${dayData && !dayData.weekend && (() => {
+      const hasAbs = (dayData.absences?.length || 0) > 0;
+      const hasAsg = (dayData.activeAssignments?.length || 0) > 0;
+      const step2Done = hasAsg && dayData.stats.unassignedCount === 0;
+      return html`<div class="flow-bar no-print">
+        <button type="button" class=${'flow-step ' + (hasAbs ? 'done' : 'now')} onClick=${() => setShowAddAbs(true)}>
+          <span class="fs-num">${hasAbs ? '✓' : '1'}</span>
+          <span class="fs-tx"><b>Gelmeyen Öğretmen Ekle</b><small>${hasAbs ? `${dayData.absences.length} öğretmen eklendi` : 'Başlamak için tıklayın'}</small></span>
+        </button>
+        <button type="button" class=${'flow-step ' + (step2Done ? 'done' : (hasAbs ? 'now' : ''))} onClick=${runAuto}>
+          <span class="fs-num">${step2Done ? '✓' : '2'}</span>
+          <span class="fs-tx"><b>Otomatik Eşleştir</b><small>${step2Done ? `${dayData.activeAssignments.length} ders atandı` : (hasAbs ? 'Tek tıkla nöbetçileri dağıt' : 'Önce izinli öğretmeni girin')}</small></span>
+        </button>
+        <button type="button" class=${'flow-step ' + (hasAsg ? 'done' : '')} onClick=${() => {
+          if (window.innerWidth <= 1040) {
+            setMobPane('card');
+            setTimeout(() => document.querySelector('.split-sticky')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+          } else if (hasAsg) {
+            downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad'));
+          } else {
+            toast('Kart oluşturmak için önce izin ekleyip eşleştirin.', 'warn');
+          }
+        }}>
+          <span class="fs-num">3</span>
+          <span class="fs-tx"><b>Kartı Gör & WhatsApp\'a İndir</b><small>${hasAsg ? 'PNG kart ve A4 çıktılar hazır' : 'Eşleştirmeden sonra aktif olur'}</small></span>
+        </button>
+      </div>`;
+    })()}
 
     ${dayData?.weekend && html`<div class="notice warn">Seçilen tarih hafta sonu (${DAY_NAMES[dayData.day]}). Hafta sonu için normal ders/nöbet programı bulunmuyor.</div>`}
 
@@ -1068,7 +1103,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
 
       <div class="mob-seg" role="tablist">
         <button type="button" class=${mobPane === 'list' ? 'on' : ''} onClick=${() => setMobPane('list')}>${ic('clock', 15)} Görevlendirme (${dayData.lessons.length})</button>
-        <button type="button" class=${mobPane === 'card' ? 'on' : ''} onClick=${() => setMobPane('card')}>${ic('share', 15)} Kart & Çıktılar</button>
+        <button type="button" class=${mobPane === 'card' ? 'on' : ''} onClick=${() => setMobPane('card')}>${ic('share', 15)} Kart & Çıktılar${dayData.activeAssignments?.length > 0 ? html` <span class="badge ok">Hazır</span>` : ''}</button>
       </div>
 
       <div class="split">
@@ -1519,7 +1554,8 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
       setParsedDocs([]);
       setDraft(null);
       setDraftIssues([]);
-      toast(`Kaydedildi: ${res.summary.teacherCount} öğretmen, ${res.summary.slotCount} ders, ${res.summary.dutyCount} nöbet.`, 'ok');
+      toast(`Program kaydedildi (${res.summary.teacherCount} öğretmen, ${res.summary.slotCount} ders, ${res.summary.dutyCount} nöbet). Şimdi '+ İzin Ekle' ile gelmeyen öğretmenleri seçin.`, 'ok');
+      onGoDaily(todayIso());
     } catch (err) {
       toast(err.message, 'bad');
     } finally {
