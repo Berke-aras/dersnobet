@@ -1013,6 +1013,115 @@ tr.row-warn td { background: var(--warn2); }
 .doc ul, .doc ol { margin: 4px 0 8px; padding-left: 20px; }
 .doc p { margin: 6px 0; }
 
+/* ===== ÖĞRETMENLER ODASI DİJİTAL PANO (TV) ===== */
+.board-wrap {
+  min-height: 100vh;
+  background: var(--side);
+  color: #f8fafc;
+  padding: 20px 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(255, 255, 255, .12);
+  padding-bottom: 14px;
+}
+.board-head h1 { margin: 0; font-size: clamp(1.35rem, 2.6vw, 2.1rem); color: #fff; }
+.board-head .sub { color: #cbd5e1; font-size: clamp(.9rem, 1.3vw, 1.15rem); margin-top: 2px; }
+.board-clock-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.board-clock { font-family: var(--mono); font-size: clamp(1.5rem, 3vw, 2.4rem); font-weight: 800; color: #fff; line-height: 1; }
+.board-bell {
+  background: rgba(47, 179, 110, .18);
+  border: 1px solid rgba(47, 179, 110, .45);
+  color: #86efac;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: clamp(.88rem, 1.25vw, 1.08rem);
+  font-weight: 700;
+}
+.board-bell.break { background: rgba(251, 191, 36, .16); border-color: rgba(251, 191, 36, .42); color: #fde68a; }
+.board-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 18px;
+  flex: 1;
+  align-items: start;
+}
+@media (max-width: 960px) { .board-grid { grid-template-columns: 1fr; } .board-wrap { padding: 14px 12px 20px; } }
+.board-card {
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+.board-card h2 { margin: 0 0 12px; font-size: clamp(1.05rem, 1.7vw, 1.38rem); color: #fff; }
+.board-row {
+  display: grid;
+  grid-template-columns: 74px 92px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, .09);
+  font-size: clamp(.95rem, 1.45vw, 1.22rem);
+}
+.board-row:last-child { border-bottom: 0; }
+.board-row.now {
+  background: rgba(47, 179, 110, .24);
+  border: 1px solid rgba(134, 239, 172, .5);
+  border-radius: 10px;
+}
+.board-row .cls { font-weight: 800; color: #86efac; }
+.board-row .per { font-family: var(--mono); font-weight: 700; color: #e2e8f0; }
+.board-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .09);
+  font-size: clamp(.92rem, 1.3vw, 1.12rem);
+}
+.board-list-item:last-child { border-bottom: 0; }
+.board-wm {
+  background: #b91c1c;
+  color: #fff;
+  text-align: center;
+  font-weight: 800;
+  padding: 7px 12px;
+  border-radius: 8px;
+  letter-spacing: .04em;
+}
+.personal-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.personal-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card2);
+  font-size: .82rem;
+  flex-wrap: wrap;
+}
+.badge-btn {
+  border: 0;
+  cursor: pointer;
+  padding: 2px 8px;
+  min-height: 0;
+  border-radius: 999px;
+  font-size: .73rem;
+  font-weight: 700;
+}
+.badge-btn.ok { background: var(--ok2); color: var(--ok); }
+.badge-btn.mute { background: var(--card2); color: var(--ink2); border: 1px solid var(--line); }
+
 /* Yazdırma */
 @media print {
   .side, .side-backdrop, .mob-top, .tabbar, .lic-banner, .toast, .no-print, .mob-seg { display: none !important; }

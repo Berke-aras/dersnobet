@@ -346,8 +346,62 @@ export function formatWhatsAppText(dayData, opts = {}) {
   } else {
     lines.push('• Yok');
   }
-  if (wm) lines.push('', '_Deneme sürümü çıktısı — Filigransız kullanım için yıllık lisans (400 TL)._');
+  if (wm) lines.push('', '_Deneme sürümü çıktısı — Lisanssız önizleme._');
   return lines.join('\n');
+}
+
+// Kişiye özel WhatsApp görev bildirim mesajları
+export function buildPersonalMessages(dayData) {
+  const wm = isWatermarked(dayData);
+  const dateLabel = formatDateTr(dayData.date).card;
+  const bellList = (dayData.day === 5 ? dayData.org?.settings?.bellSchedule?.fri : dayData.org?.settings?.bellSchedule?.mon_thu) || [];
+  const bellMap = new Map(bellList.map(b => [+b.period, `${b.start}–${b.end}`]));
+  const byTeacher = new Map();
+
+  const ensure = (tid, name, phone) => {
+    const id = String(tid || name);
+    if (!byTeacher.has(id)) {
+      byTeacher.set(id, { teacher_id: tid, name: name || '', phone: phone || '', lessons: [], duties: [] });
+    }
+    const entry = byTeacher.get(id);
+    if (!entry.phone && phone) entry.phone = phone;
+    return entry;
+  };
+
+  for (const r of sortAssignments(dayData.activeAssignments || [], 'period', 'asc')) {
+    const e = ensure(r.assigned_teacher_id, r.assigned_teacher_name, r.assigned_teacher_phone);
+    e.lessons.push(r);
+  }
+  for (const d of (dayData.dutySubstitutions || [])) {
+    if (!d.substitute_teacher_name) continue;
+    const e = ensure(d.substitute_teacher_id, d.substitute_teacher_name, d.substitute_teacher_phone);
+    e.duties.push(d);
+  }
+
+  return [...byTeacher.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
+    .map(entry => {
+      const msg = [];
+      if (wm) msg.push('⚠️ *[DENEME SÜRÜMÜ — DersNöbet]*');
+      msg.push(`Sayın *${entry.name}*,`);
+      msg.push(`*${dateLabel}* tarihli görevlendirmeniz:`);
+      if (entry.lessons.length) {
+        msg.push('');
+        for (const l of entry.lessons) {
+          const bt = bellMap.get(+l.period);
+          const kind = l.paid === 0 ? ' (Gözetim)' : ' (Ek Ders)';
+          msg.push(`• ${l.period}. ders${bt ? ` (${bt})` : ''} — *${l.class_name}*${l.subject_code ? ` ${l.subject_code}` : ''}${kind}`);
+        }
+      }
+      if (entry.duties.length) {
+        msg.push('');
+        for (const d of entry.duties) {
+          msg.push(`• Yedek Nöbet: *${d.location}* (${d.absent_teacher_name} yerine)`);
+        }
+      }
+      if (dayData.org?.name) msg.push('', dayData.org.name);
+      return { ...entry, text: msg.join('\n') };
+    });
 }
 
 function esc(s) {
@@ -370,7 +424,7 @@ const PRINT_WM_CSS = `
   .wm-center { position: fixed; left: -10%; right: -10%; top: 42%; text-align: center; transform: rotate(-30deg); font-size: 46pt; font-weight: 800; color: rgba(217,68,58,0.22); pointer-events: none; z-index: 10000; letter-spacing: 3px; }
   .wm-top { background: #b91c1c; color: #fff; text-align: center; font-weight: 700; font-size: 9.5pt; padding: 5px 8px; margin-bottom: 10px; border-radius: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 `;
-const PRINT_WM_HTML = `<div class="wm-bg"></div><div class="wm-center">DENEME SÜRÜMÜ</div><div class="wm-top">DENEME SÜRÜMÜ — RESMİ KULLANIM İÇİN LİSANS GEREKLİDİR (400 TL / YIL)</div>`;
+const PRINT_WM_HTML = `<div class="wm-bg"></div><div class="wm-center">DENEME SÜRÜMÜ</div><div class="wm-top">DENEME SÜRÜMÜ — Lisanssız Önizleme</div>`;
 
 // Resmi A4 Günlük Görevlendirme Tebliğ / İmza Föyü
 export function printOfficialSheet(dayData) {
@@ -399,9 +453,9 @@ export function printOfficialSheet(dayData) {
   <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>GÜNLÜK BOŞ DERS GÖREVLENDİRME VE TEBLİĞ ÇİZELGESİ</div>
   <div class="meta"><span><strong>Tarih:</strong> ${esc(dInfo.full)}</span><span><strong>Toplam Görev:</strong> ${rows.length} ders saati</span></div>
   <table>
-    <thead><tr><th style="width:36px">S.No</th><th style="width:52px">Ders</th><th style="width:70px">Sınıf</th><th>Görevlendirilen Öğretmen</th><th>Gelmeyen Öğretmen / Nedeni</th><th style="width:120px">İmza</th></tr></thead>
+    <thead><tr><th style="width:36px">S.No</th><th style="width:52px">Ders</th><th style="width:70px">Sınıf</th><th>Görevlendirilen Öğretmen</th><th>Gelmeyen Öğretmen / Nedeni</th><th style="width:74px">Nitelik</th><th style="width:110px">İmza</th></tr></thead>
     <tbody>
-      ${rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.period)}.</td><td>${esc(r.class_name)}</td><td>${esc(r.assigned_teacher_name)}</td><td>${esc(r.absent_teacher_name)} (${esc(r.absent_reason || 'İzinli')})</td><td>&nbsp;</td></tr>`).join('') : '<tr><td colspan="6" style="text-align:center">Görevlendirme bulunmuyor.</td></tr>'}
+      ${rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.period)}.</td><td>${esc(r.class_name)}</td><td>${esc(r.assigned_teacher_name)}</td><td>${esc(r.absent_teacher_name)} (${esc(r.absent_reason || 'İzinli')})</td><td>${r.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td><td>&nbsp;</td></tr>`).join('') : '<tr><td colspan="7" style="text-align:center">Görevlendirme bulunmuyor.</td></tr>'}
     </tbody>
   </table>
   ${dutySubs.length ? `<h3>Yedek Nöbet Görevlendirmeleri</h3><table><thead><tr><th>Nöbet Yeri</th><th>Asıl Nöbetçi</th><th>Görevlendirilen Yedek Nöbetçi</th><th style="width:120px">İmza</th></tr></thead><tbody>${dutySubs.map(d => `<tr><td>${esc(d.location)}</td><td>${esc(d.absent_teacher_name)}</td><td>${esc(d.substitute_teacher_name)}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table>` : ''}
@@ -461,6 +515,102 @@ export function printDutyRoster(dayData) {
   openPrintDoc(html);
 }
 
+// A4 Kesilebilir Bireysel Görevlendirme Tebliğ Fişleri
+export function printTeacherSlips(dayData) {
+  const wm = isWatermarked(dayData);
+  const org = dayData.org || {};
+  const dInfo = formatDateTr(dayData.date);
+  const msgs = buildPersonalMessages(dayData);
+  const bellList = (dayData.day === 5 ? org.settings?.bellSchedule?.fri : org.settings?.bellSchedule?.mon_thu) || [];
+  const bellMap = new Map(bellList.map(b => [+b.period, `${b.start}–${b.end}`]));
+
+  const slipsHtml = msgs.length ? msgs.map(m => `<div class="slip">
+    <div class="s-head"><strong>${esc(org.name || 'Okul Müdürlüğü')}</strong><span>${esc(dInfo.full)}</span></div>
+    <div class="s-title">GÖREVLENDİRME TEBLİĞ FİŞİ — <strong>${esc(m.name)}</strong></div>
+    ${m.lessons.length ? `<table><thead><tr><th>Ders</th><th>Saat</th><th>Sınıf</th><th>Ders Kodu</th><th>Gelmeyen</th><th>Nitelik</th></tr></thead><tbody>
+      ${m.lessons.map(l => `<tr><td>${esc(l.period)}.</td><td>${esc(bellMap.get(+l.period) || '—')}</td><td><strong>${esc(l.class_name)}</strong></td><td>${esc(l.subject_code || '—')}</td><td>${esc(l.absent_teacher_name)}</td><td>${l.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td></tr>`).join('')}
+    </tbody></table>` : ''}
+    ${m.duties.length ? `<div class="s-duty"><strong>Yedek Nöbet Görevi:</strong> ${m.duties.map(d => `${esc(d.location)} (${esc(d.absent_teacher_name)} yerine)`).join(' · ')}</div>` : ''}
+    <p class="s-note">Yukarıda belirtilen ders saatlerinde ilgili sınıflarda müfredatı uygulayarak derse girmeniz / yedek nöbet görevini yürütmeniz hususunda gereğini rica ederim.</p>
+    <div class="s-signs">
+      <div>Tebellüğ Eden<br><br>_____________________<br><strong>${esc(m.name)}</strong></div>
+      <div>${esc(dInfo.full.split(' ')[0])}<br><br>_____________________<br><strong>${esc(org.principal || 'Okul Müdürü')}</strong><br>Okul Müdürü</div>
+    </div>
+  </div>`).join('') : '<p style="text-align:center;margin-top:40px">Bu gün için görevlendirme bulunmuyor.</p>';
+
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Tebliğ Fişleri - ${esc(dayData.date)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 9.5pt; margin: 0; }
+    .slip { border: 1px dashed #333; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; page-break-inside: avoid; break-inside: avoid; }
+    .s-head { display: flex; justify-content: space-between; font-size: 9pt; color: #333; margin-bottom: 4px; border-bottom: 1px solid #bbb; padding-bottom: 3px; }
+    .s-title { font-size: 10.5pt; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 9pt; }
+    th, td { border: 1px solid #444; padding: 4px 6px; text-align: left; }
+    th { background: #efefef; }
+    .s-duty { background: #f4f6f8; border: 1px solid #ccc; padding: 5px 7px; margin: 6px 0; font-size: 9pt; }
+    .s-note { font-size: 8.5pt; color: #333; margin: 6px 0 8px; }
+    .s-signs { display: flex; justify-content: space-between; text-align: center; font-size: 8.5pt; margin-top: 8px; }
+    ${wm ? PRINT_WM_CSS : ''}
+  </style></head><body class="${wm ? 'wm' : ''}">
+  ${wm ? PRINT_WM_HTML : ''}
+  ${slipsHtml}
+  </body></html>`;
+  openPrintDoc(html);
+}
+
+// A4 Resmi Aylık Özet Çizelge
+export function printMonthlyReport(reportData) {
+  const wm = isWatermarked(reportData);
+  const org = reportData.org || {};
+  const rows = reportData.summary || [];
+  const totals = reportData.totals || {};
+
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Aylık Görevlendirme Çizelgesi - ${esc(reportData.from)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 9.5pt; }
+    .head { text-align: center; line-height: 1.35; margin-bottom: 10px; font-weight: bold; }
+    .meta { display: flex; justify-content: space-between; margin: 8px 0 10px; font-size: 9.5pt; border-bottom: 1px solid #333; padding-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+    th, td { border: 1px solid #222; padding: 5px 6px; text-align: left; }
+    th { background: #efefef; font-size: 8.5pt; text-align: center; }
+    td.num { text-align: center; font-family: monospace; }
+    .sign { margin-top: 22px; display: flex; justify-content: flex-end; }
+    .sign > div { text-align: center; min-width: 220px; }
+    ${wm ? PRINT_WM_CSS : ''}
+  </style></head><body class="${wm ? 'wm' : ''}">
+  ${wm ? PRINT_WM_HTML : ''}
+  <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>AYLIK BOŞ DERS VE YEDEK NÖBET GÖREVLENDİRME ÖZET ÇİZELGESİ</div>
+  <div class="meta">
+    <span><strong>Dönem:</strong> ${esc(reportData.from)} — ${esc(reportData.to)}</span>
+    <span><strong>Toplam Ders:</strong> ${totals.totalAssignedLessons ?? 0} (Ek Ders: ${totals.totalPaidLessons ?? 0} · Gözetim: ${totals.totalSupervisionLessons ?? 0}) · <strong>Yedek Nöbet:</strong> ${totals.totalDutySubs ?? 0}</span>
+  </div>
+  <table>
+    <thead><tr>
+      <th style="width:30px">S.No</th><th style="text-align:left">Öğretmen Adı</th><th style="text-align:left">Branş</th>
+      <th>Toplam</th><th>Ek Ders</th><th>Gözetim</th><th>Nöbetçi</th><th>Boş Saat</th><th>Yedek Nöbet</th><th>İzin (Gün/Ders)</th>
+    </tr></thead>
+    <tbody>
+      ${rows.length ? rows.map((r, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td><strong>${esc(r.name)}</strong></td>
+        <td>${esc(r.branch || '—')}</td>
+        <td class="num"><strong>${r.assignedTotal}</strong></td>
+        <td class="num">${r.assignedPaid ?? r.assignedTotal}</td>
+        <td class="num">${r.assignedSupervision ?? 0}</td>
+        <td class="num">${r.assignedAsDuty}</td>
+        <td class="num">${r.assignedAsFree}</td>
+        <td class="num">${r.dutySubCount}</td>
+        <td class="num">${r.absentDays} / ${r.absentLessons}</td>
+      </tr>`).join('') : '<tr><td colspan="10" style="text-align:center">Bu dönemde kayıt bulunmuyor.</td></tr>'}
+    </tbody>
+  </table>
+  <div class="sign"><div><strong>${esc(org.principal || 'Okul Müdürü')}</strong><br>Okul Müdürü</div></div>
+  </body></html>`;
+  openPrintDoc(html);
+}
+
 // Aylık Excel raporu (.xlsx) — vendored SheetJS kullanır
 export function exportMonthlyXlsx(reportData) {
   const XLSX = globalThis.XLSX;
@@ -472,6 +622,8 @@ export function exportMonthlyXlsx(reportData) {
     'Öğretmen Adı': r.name,
     'Branş': r.branch,
     'Toplam Doldurulan Ders': r.assignedTotal,
+    'Ek Ders (Müfredat)': r.assignedPaid ?? r.assignedTotal,
+    'Gözetim': r.assignedSupervision ?? 0,
     'Nöbetçi Olarak': r.assignedAsDuty,
     'Nöbet Dışı Boş Saatte': r.assignedAsFree,
     'Yedek Nöbet Sayısı': r.dutySubCount,
@@ -490,6 +642,7 @@ export function exportMonthlyXlsx(reportData) {
     'Ders Kodu': a.subject_code,
     'Görevlendirilen': a.assigned_name,
     'Görev Türü': a.assigned_role === 'nobetci' ? 'Nöbetçi' : 'Boş Saat',
+    'Nitelik': a.paid === 0 ? 'Gözetim' : 'Ek Ders',
     'Gelmeyen Öğretmen': a.absent_name,
     'Manuel Kilit': a.manual_override ? 'Evet' : 'Hayır',
   }));

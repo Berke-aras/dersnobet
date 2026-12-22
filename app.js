@@ -19,8 +19,11 @@ import {
   sortAssignments,
   downloadOrShareCard,
   formatWhatsAppText,
+  buildPersonalMessages,
   printOfficialSheet,
   printDutyRoster,
+  printTeacherSlips,
+  printMonthlyReport,
   exportMonthlyXlsx,
 } from './card-export.js';
 
@@ -344,8 +347,137 @@ function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
   </div>`;
 }
 
+// --- ÖĞRETMENLER ODASI DİJİTAL PANO (TV EKRANI) ---
+function BoardView({ token }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const [now, setNow] = useState(() => new Date());
+
+  async function loadBoard() {
+    try {
+      const d = await api(`/api/board/${encodeURIComponent(token)}`);
+      setData(d);
+      setErr('');
+    } catch (e) {
+      setErr(e.message || 'Pano yüklenemedi.');
+    }
+  }
+
+  useEffect(() => {
+    loadBoard();
+    const t1 = setInterval(loadBoard, 60000);
+    const t2 = setInterval(() => setNow(new Date()), 1000);
+    return () => { clearInterval(t1); clearInterval(t2); };
+  }, [token]);
+
+  const trNow = useMemo(() => {
+    const p = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Istanbul',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(now);
+    const [hh, mm, ss] = p.split(':').map(Number);
+    return { text: p, secs: hh * 3600 + mm * 60 + ss };
+  }, [now]);
+
+  const bellInfo = useMemo(() => {
+    if (!data || data.weekend) return null;
+    const list = (data.day === 5 ? data.org?.settings?.bellSchedule?.fri : data.org?.settings?.bellSchedule?.mon_thu) || [];
+    const toSec = s => {
+      const m = String(s || '').match(/^(\d{1,2}):(\d{2})$/);
+      return m ? (+m[1]) * 3600 + (+m[2]) * 60 : null;
+    };
+    const items = list.map(b => ({ period: +b.period, start: toSec(b.start), end: toSec(b.end), raw: b })).filter(x => x.start != null && x.end != null);
+    if (!items.length) return null;
+    const cur = items.find(x => trNow.secs >= x.start && trNow.secs < x.end);
+    if (cur) {
+      const rem = Math.max(0, cur.end - trNow.secs);
+      return { kind: 'lesson', period: cur.period, label: `${cur.period}. Ders · Bitişe ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}` };
+    }
+    const next = items.find(x => x.start > trNow.secs);
+    if (next) {
+      const rem = Math.max(0, next.start - trNow.secs);
+      return { kind: 'break', period: 0, label: `Teneffüs · ${next.period}. Derse ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}` };
+    }
+    return { kind: 'done', period: 0, label: 'Dersler tamamlandı' };
+  }, [data, trNow.secs]);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
+  if (err && !data) {
+    return html`<div class="board-wrap"><div class="board-card"><h1>Pano Açılamadı</h1><p class="sub">${err}</p></div></div>`;
+  }
+  if (!data) {
+    return html`<div class="board-wrap"><div class="board-card"><h1>Pano Yükleniyor...</h1></div></div>`;
+  }
+
+  const rows = sortAssignments(data.activeAssignments || [], 'period', 'asc');
+  const absent = data.absentTeachers || [];
+  const dutySubs = data.dutySubstitutions || [];
+  const roster = data.dayDutyRoster || [];
+
+  return html`<div class="board-wrap">
+    ${data.watermarked && html`<div class="board-wm">DENEME SÜRÜMÜ — Lisanssız Önizleme</div>`}
+    <div class="board-head">
+      <div>
+        <h1>${data.org?.name || 'DersNöbet Pano'}</h1>
+        <div class="sub">${formatDateTr(data.date).full} · Öğretmenler Odası Günlük Görevlendirme Panosu</div>
+      </div>
+      <div class="board-clock-box">
+        ${bellInfo && html`<div class=${'board-bell' + (bellInfo.kind === 'break' ? ' break' : '')}>${bellInfo.label}</div>`}
+        <div class="board-clock">${trNow.text}</div>
+        <button type="button" class="sm" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.25)" onClick=${loadBoard} title="Yenile">${ic('refresh', 16)}</button>
+        <button type="button" class="sm" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.25)" onClick=${toggleFull} title="Tam Ekran">${ic('maximize', 16)}</button>
+      </div>
+    </div>
+
+    <div class="board-grid">
+      <div class="board-card">
+        <h2>Boş Ders Görevlendirmeleri (${rows.length})</h2>
+        ${rows.length ? rows.map((r, i) => html`<div key=${i} class=${'board-row' + (bellInfo?.period === +r.period ? ' now' : '')}>
+          <span class="per">${r.period}. ders</span>
+          <span class="cls">${r.class_name}</span>
+          <b>${r.assigned_teacher_name}</b>
+          <span class="badge">${r.paid === 0 ? 'Gözetim' : 'Ek Ders'}</span>
+        </div>`) : html`<div class="sub">Bugün için boş ders görevlendirmesi bulunmuyor.</div>`}
+      </div>
+
+      <div class="stack">
+        <div class="board-card">
+          <h2>Gelmeyen Öğretmenler (${absent.length})</h2>
+          ${absent.length ? absent.map((a, i) => html`<div key=${i} class="board-list-item">
+            <b>${a.name}${!a.fullDay && data.org?.settings?.showLeavePeriodsOnCard ? html` <span style="opacity:.75;font-weight:400">(${formatPeriodsRange(a.periods)})</span>` : ''}</b>
+            <span style="opacity:.82">${a.reason}</span>
+          </div>`) : html`<div class="sub">Gelmeyen öğretmen yok.</div>`}
+        </div>
+
+        ${dutySubs.length > 0 && html`<div class="board-card">
+          <h2>Yedek Nöbet Değişiklikleri</h2>
+          ${dutySubs.map((d, i) => html`<div key=${i} class="board-list-item">
+            <span><b>${d.location}</b></span>
+            <span style="color:#86efac;font-weight:700">${d.substitute_teacher_name}</span>
+          </div>`)}
+        </div>`}
+
+        ${roster.length > 0 && html`<div class="board-card">
+          <h2>Günün Nöbetçileri</h2>
+          ${roster.map((r, i) => html`<div key=${i} class="board-list-item">
+            <span style="opacity:.85">${r.location}</span>
+            <span>${r.absent ? html`<span style="text-decoration:line-through;opacity:.55">${r.teacher_name}</span> → <b style="color:#86efac">${r.substitute_teacher_name || 'Bekliyor'}</b>` : html`<b>${r.teacher_name}</b>`}</span>
+          </div>`)}
+        </div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
 // --- LIVE CARD PREVIEW ---
-function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDownload, onShare, onCopyText, onPrintSheet, onPrintDuty }) {
+function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDownload, onShare, onCopyText, onPrintSheet, onPrintDuty, onPrintSlips, onCopyPersonal }) {
   const wm = Boolean(watermarked ?? dayData.license?.watermarked);
   const color = dayData.org?.settings?.cardColor || '#1b7f4b';
   const showDuty = dayData.org?.settings?.showDutyChangesOnCard ?? true;
@@ -353,6 +485,8 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
   const rows = useMemo(() => sortAssignments(dayData.activeAssignments || [], sortKey, sortDir), [dayData.activeAssignments, sortKey, sortDir]);
   const absent = dayData.absentTeachers || [];
   const dutySubs = showDuty ? (dayData.dutySubstitutions || []) : [];
+  const personalMsgs = useMemo(() => buildPersonalMessages(dayData), [dayData]);
+  const boardUrl = dayData.org?.board_token ? `${location.origin}${location.pathname}?pano=${encodeURIComponent(dayData.org.board_token)}` : '';
   const arrow = k => sortKey === k ? (sortDir === 'desc' ? '↓ ' : '↑ ') : '';
 
   return html`<div class="stack">
@@ -408,6 +542,25 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
         <button class="grow" style="justify-content:center" onClick=${onPrintSheet}>${ic('printer', 16)} A4 İmza Föyü</button>
         <button class="grow" style="justify-content:center" onClick=${onPrintDuty}>${ic('printer', 16)} A4 Nöbet</button>
       </div>
+      <div class="row">
+        <button class="grow" style="justify-content:center" onClick=${onPrintSlips}>${ic('file', 16)} A4 Tebliğ Fişleri</button>
+        ${boardUrl && html`<a class="btn" href=${boardUrl} target="_blank" rel="noopener">${ic('tv', 16)} Pano</a>`}
+      </div>
+      ${personalMsgs.length > 0 && html`<details>
+        <summary class="small" style="cursor:pointer;font-weight:700">Kişiye Özel WhatsApp Gönder (${personalMsgs.length})</summary>
+        <div class="personal-list">
+          ${personalMsgs.map(m => {
+            const url = waHref(m.phone, m.text) || `https://wa.me/?text=${encodeURIComponent(m.text)}`;
+            return html`<div class="personal-item" key=${m.teacher_id || m.name}>
+              <span><b>${m.name}</b> <span class="mute">(${m.lessons.length} ders${m.duties.length ? ` + ${m.duties.length} nöbet` : ''})</span></span>
+              <div class="row" style="gap:4px">
+                <button type="button" class="sm" onClick=${() => onCopyPersonal(m.text)}>${ic('copy', 13)} Kopyala</button>
+                <a class="btn sm primary" href=${url} target="_blank" rel="noopener">${ic('message', 13)} WhatsApp</a>
+              </div>
+            </div>`;
+          })}
+        </div>
+      </details>`}
     </div>
   </div>`;
 }
@@ -767,6 +920,31 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
     }
   }
 
+  async function togglePaid(lesson) {
+    const a = lesson.assignment;
+    if (!a || !a.assigned_teacher_id || a.status === 'merged') return;
+    try {
+      const nextPaid = a.paid === 0 ? 1 : 0;
+      const res = await api(`/api/day/${date}/assignment`, {
+        method: 'PUT',
+        body: {
+          period: lesson.period,
+          class_name: lesson.class_name,
+          subject_code: lesson.subject_code,
+          absent_teacher_id: lesson.absent_teacher_id,
+          assigned_teacher_id: a.assigned_teacher_id,
+          manual_override: !!a.manual_override,
+          paid: nextPaid,
+          force: true,
+        },
+      });
+      syncDay(res.day);
+      toast(nextPaid ? 'Ek ders (müfredat) olarak işaretlendi.' : 'Gözetim olarak işaretlendi.', 'ok');
+    } catch (err) {
+      handleErr(err);
+    }
+  }
+
   async function setDutySub(dn, val) {
     try {
       const res = await api(`/api/day/${date}/duty-sub`, {
@@ -971,6 +1149,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
                           </select>
                           ${a?.assigned_role === 'nobetci' && html`<span class="badge ok" style="margin-top:4px">Nöbetçi</span>`}
                           ${a?.assigned_role === 'bos_saat' && html`<span class="badge warn" style="margin-top:4px">Boş saat</span>`}
+                          ${a?.assigned_teacher_id && a?.status !== 'merged' && html` <button type="button" class=${'badge-btn ' + (a.paid === 0 ? 'mute' : 'ok')} style="margin-top:4px" title="MEB ek ders (müfredat işleme) / gözetim ayrımı" onClick=${() => togglePaid(l)}>${a.paid === 0 ? 'Gözetim' : 'Ek Ders'}</button>`}
                           ${a?.status === 'merged' && html`<span class="badge" style="margin-top:4px">Birleştirildi</span>`}
                         </td>
                         <td>
@@ -1021,6 +1200,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
                     <div class="row" style="gap:6px">
                       ${a?.assigned_role === 'nobetci' && html`<span class="badge ok">Nöbetçi</span>`}
                       ${a?.assigned_role === 'bos_saat' && html`<span class="badge warn">Boş saat</span>`}
+                      ${a?.assigned_teacher_id && a?.status !== 'merged' && html`<button type="button" class=${'badge-btn ' + (a.paid === 0 ? 'mute' : 'ok')} onClick=${() => togglePaid(l)}>${a.paid === 0 ? 'Gözetim' : 'Ek Ders'}</button>`}
                       ${a?.status === 'merged' && html`<span class="badge">Birleştirildi</span>`}
                     </div>
                   </div>`;
@@ -1097,6 +1277,11 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
             }}
             onPrintSheet=${() => printOfficialSheet(dayData)}
             onPrintDuty=${() => printDutyRoster(dayData)}
+            onPrintSlips=${() => printTeacherSlips(dayData)}
+            onCopyPersonal=${async txt => {
+              try { await navigator.clipboard.writeText(txt); toast('Öğretmen mesajı kopyalandı.', 'ok'); }
+              catch { toast('Kopyalanamadı.', 'bad'); }
+            }}
           />
         </div>
       </div>
@@ -1593,6 +1778,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
           homeroom: editingTeacher.homeroom,
           short_code: editingTeacher.short_code,
           club: editingTeacher.club,
+          phone: editingTeacher.phone || '',
           exclude_auto: !!editingTeacher.exclude_auto,
         });
         setEditingTeacher(null);
@@ -1603,6 +1789,7 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
           <label>Branş<input value=${editingTeacher.branch || ''} onInput=${e => setEditingTeacher(x => ({ ...x, branch: e.target.value }))} /></label>
           <label>Sınıf Öğr.<input value=${editingTeacher.homeroom || ''} onInput=${e => setEditingTeacher(x => ({ ...x, homeroom: e.target.value }))} /></label>
           <label>Kısaltma<input value=${editingTeacher.short_code || ''} onInput=${e => setEditingTeacher(x => ({ ...x, short_code: e.target.value }))} /></label>
+          <label>Telefon (WhatsApp)<input type="tel" placeholder="05xx xxx xx xx" value=${editingTeacher.phone || ''} onInput=${e => setEditingTeacher(x => ({ ...x, phone: e.target.value }))} /></label>
         </div>
         <label>Kulüp / Eğitici Kol<input value=${editingTeacher.club || ''} onInput=${e => setEditingTeacher(x => ({ ...x, club: e.target.value }))} /></label>
         <label class="chk"><input type="checkbox" checked=${!!editingTeacher.exclude_auto} onChange=${e => setEditingTeacher(x => ({ ...x, exclude_auto: e.target.checked }))} /> Otomatik görevlendirmeden hariç tut</label>
@@ -1670,7 +1857,7 @@ function ReportsView({ toast }) {
       <div class="page-actions">
         <input type="month" style="width:auto" value=${ym} onChange=${e => setYm(e.target.value)} aria-label="Ay seçin" />
         <button class="primary" disabled=${!data} onClick=${() => exportMonthlyXlsx(data)}>${ic('download', 16)} Excel (.xlsx)</button>
-        <button onClick=${() => window.print()}>${ic('printer', 16)} Yazdır</button>
+        <button disabled=${!data} onClick=${() => printMonthlyReport(data)}>${ic('printer', 16)} Resmi Aylık Çizelge</button>
       </div>
     </div>
 
@@ -1685,12 +1872,13 @@ function ReportsView({ toast }) {
         <h3 style="margin-bottom:8px">Öğretmen Bazlı Adalet & Ek Ders Özeti</h3>
         <div class="table-wrap desk-only">
           <table>
-            <thead><tr><th>Öğretmen</th><th>Branş</th><th>Doldurulan Ders</th><th>Dağılım</th><th>Nöbetçi / Boş</th><th>Yedek Nöbet</th><th>İzin (Gün / Ders)</th></tr></thead>
+            <thead><tr><th>Öğretmen</th><th>Branş</th><th>Doldurulan Ders</th><th>Ek Ders / Gözetim</th><th>Dağılım</th><th>Nöbetçi / Boş</th><th>Yedek Nöbet</th><th>İzin (Gün / Ders)</th></tr></thead>
             <tbody>
               ${data.summary.map(r => html`<tr key=${r.teacher_id}>
                 <td><b>${r.name}</b></td>
                 <td class="small mute">${r.branch || '—'}</td>
                 <td class="mono"><b>${r.assignedTotal}</b></td>
+                <td class="mono small">${r.assignedPaid ?? r.assignedTotal} / ${r.assignedSupervision ?? 0}</td>
                 <td><div class="bar-track"><div class="bar-fill" style=${{ width: `${(r.assignedTotal / maxLoad) * 100}%` }}></div></div></td>
                 <td class="mono small">${r.assignedAsDuty} / ${r.assignedAsFree}</td>
                 <td class="mono">${r.dutySubCount}</td>
@@ -1706,6 +1894,7 @@ function ReportsView({ toast }) {
               <span class="badge ok">${r.assignedTotal} ders</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style=${{ width: `${(r.assignedTotal / maxLoad) * 100}%` }}></div></div>
+            <div class="small mono mute">Ek Ders: ${r.assignedPaid ?? r.assignedTotal} · Gözetim: ${r.assignedSupervision ?? 0}</div>
             <div class="small mono mute">Nöbetçi: ${r.assignedAsDuty} · Boş: ${r.assignedAsFree} · Yedek Nöbet: ${r.dutySubCount}</div>
             <div class="small mono mute">İzin: ${r.absentDays} gün / ${r.absentLessons} ders</div>
           </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Bu ay özet verisi yok.</div>`}
@@ -1771,7 +1960,46 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
     },
   });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
+  const [boardToken, setBoardToken] = useState(org.board_token || '');
+  const [orgUsers, setOrgUsers] = useState([]);
+  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'staff' });
   const restoreRef = useRef(null);
+
+  useEffect(() => { setBoardToken(org.board_token || ''); }, [org.board_token]);
+  useEffect(() => {
+    api('/api/org/users').then(r => setOrgUsers(r.users || [])).catch(() => {});
+  }, []);
+
+  const canManageUsers = user.role === 'admin' || user.super === 1;
+  const boardUrl = boardToken ? `${location.origin}${location.pathname}?pano=${encodeURIComponent(boardToken)}` : '';
+
+  async function boardAction(action) {
+    try {
+      const res = await api('/api/org/board', { method: 'POST', body: { action } });
+      setBoardToken(res.board_token || '');
+      onOrgUpdated({ ...org, board_token: res.board_token || '' });
+      toast(action === 'disable' ? 'Pano bağlantısı kapatıldı.' : (action === 'rotate' ? 'Pano linki yenilendi.' : 'Pano bağlantısı açıldı.'), 'ok');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+
+  async function addOrgUser(e) {
+    e.preventDefault();
+    try {
+      const res = await api('/api/org/users', { method: 'POST', body: newUser });
+      setOrgUsers(prev => [...prev, res.user]);
+      setNewUser({ name: '', email: '', password: '', role: 'staff' });
+      toast('İdareci hesabı eklendi.', 'ok');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+
+  async function removeOrgUser(uRow) {
+    if (!confirm(`${uRow.name} (${uRow.email}) hesabı silinsin mi?`)) return;
+    try {
+      await api(`/api/org/users/${uRow.id}`, { method: 'DELETE' });
+      setOrgUsers(prev => prev.filter(x => x.id !== uRow.id));
+      toast('Hesap silindi.');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
 
   const setS = (k, v) => setForm(f => ({ ...f, settings: { ...f.settings, [k]: v } }));
   const setBell = (group, idx, field, val) => setForm(f => {
@@ -1920,6 +2148,58 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
       </div>
       <div class="row end"><button class="primary">Ayarları Kaydet</button></div>
     </form>
+
+    <div class="card stack">
+      <div class="row between">
+        <div>
+          <h3 style="margin:0">Öğretmenler Odası Dijital Pano (TV Linki)</h3>
+          <div class="small mute">Akıllı TV veya tablette şifresiz tam ekran canlı görevlendirme & zil geri sayım panosu açar (telefon/özel not göstermez).</div>
+        </div>
+        <span class=${'badge ' + (boardToken ? 'ok' : '')}>${boardToken ? 'Açık' : 'Kapalı'}</span>
+      </div>
+      ${boardUrl ? html`<div class="stack">
+        <div class="pay-box">
+          <div class="pay-line"><span class="mute">Pano Linki</span><b class="mono small">${boardUrl}</b></div>
+        </div>
+        <div class="row">
+          <button type="button" class="primary" onClick=${async () => {
+            try { await navigator.clipboard.writeText(boardUrl); toast('Pano linki kopyalandı.', 'ok'); }
+            catch { toast('Kopyalanamadı.', 'bad'); }
+          }}>${ic('copy', 15)} Linki Kopyala</button>
+          <a class="btn" href=${boardUrl} target="_blank" rel="noopener">${ic('tv', 15)} Panoyu Aç</a>
+          <button type="button" onClick=${() => confirm('Eski TV linki geçersiz olacak. Yenilensin mi?') && boardAction('rotate')}>${ic('refresh', 15)} Linki Yenile</button>
+          <button type="button" class="danger" onClick=${() => confirm('Dijital pano bağlantısı kapatılsın mı?') && boardAction('disable')}>Kapat</button>
+        </div>
+      </div>` : html`<div><button type="button" class="primary" onClick=${() => boardAction('enable')}>${ic('tv', 15)} Pano Linkini Etkinleştir</button></div>`}
+    </div>
+
+    <div class="card stack">
+      <div>
+        <h3 style="margin:0">İdareci Hesapları (Müdür / Müdür Yardımcıları)</h3>
+        <div class="small mute">Aynı okulu birden fazla müdür yardımcısı kendi e-postasıyla yönetebilir.</div>
+      </div>
+      <div class="pay-box">
+        ${orgUsers.map(x => html`<div class="pay-line" key=${x.id}>
+          <span class="mute">${x.role === 'admin' ? 'Yönetici' : 'İdareci'}</span>
+          <b>${x.name} <span class="small mute" style="font-weight:400">· ${x.email}</span></b>
+          ${canManageUsers && x.id !== user.id && html`<button type="button" class="sm danger" onClick=${() => removeOrgUser(x)}>Sil</button>`}
+        </div>`)}
+      </div>
+      ${canManageUsers && html`<form class="stack" onSubmit=${addOrgUser}>
+        <div class="fields">
+          <label>Ad Soyad<input required placeholder="Müdür Yardımcısı" value=${newUser.name} onInput=${e => setNewUser(x => ({ ...x, name: e.target.value }))} /></label>
+          <label>E-posta<input type="email" required placeholder="mdy@okul.meb.k12.tr" value=${newUser.email} onInput=${e => setNewUser(x => ({ ...x, email: e.target.value }))} /></label>
+          <label>Geçici Şifre<input type="password" required minlength="6" placeholder="En az 6 karakter" value=${newUser.password} onInput=${e => setNewUser(x => ({ ...x, password: e.target.value }))} /></label>
+          <label>Yetki
+            <select value=${newUser.role} onChange=${e => setNewUser(x => ({ ...x, role: e.target.value }))}>
+              <option value="staff">İdareci (günlük işlemler)</option>
+              <option value="admin">Yönetici (kullanıcı ekleyebilir)</option>
+            </select>
+          </label>
+        </div>
+        <div class="row end"><button class="primary">${ic('plus', 15)} İdareci Ekle</button></div>
+      </form>`}
+    </div>
 
     <div class="card stack">
       <h3>Yedekleme & Veri Taşıma</h3>
@@ -2630,4 +2910,10 @@ function App() {
   </div>`;
 }
 
-render(html`<${App} />`, document.getElementById('app'));
+render(
+  (() => {
+    const pano = new URLSearchParams(location.search).get('pano');
+    return pano ? html`<${BoardView} token=${pano} />` : html`<${App} />`;
+  })(),
+  document.getElementById('app')
+);
