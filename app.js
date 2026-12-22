@@ -13,6 +13,7 @@ import {
 } from './core.js';
 import { extractPdfPages } from './pdf-extract.js';
 import { ImportReviewStudio, SlotEditModal, DutyCellModal } from './import-studio.js';
+import { LegalModal } from './legal.js';
 import {
   sortAssignments,
   downloadOrShareCard,
@@ -21,6 +22,8 @@ import {
   printDutyRoster,
   exportMonthlyXlsx,
 } from './card-export.js';
+
+const tl = n => Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' TL';
 
 let API = '', picking = null;
 const isPages = () => location.hostname.endsWith('github.io');
@@ -106,14 +109,18 @@ function monthBounds(ym) {
 }
 
 // --- AUTH SCREEN ---
-function AuthScreen({ onAuth, toast }) {
+function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ email: '', password: '', schoolName: '', district: '', principal: '', name: '' });
+  const [form, setForm] = useState({ email: '', password: '', schoolName: '', district: '', principal: '', name: '', kvkk: false });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   async function submit(e) {
     e.preventDefault();
+    if (mode === 'register' && !form.kvkk) {
+      toast('Devam etmek için aydınlatma metnini ve sözleşmeyi onaylayın.', 'bad');
+      return;
+    }
     setBusy(true);
     try {
       const path = mode === 'login' ? '/api/login' : '/api/register';
@@ -151,15 +158,20 @@ function AuthScreen({ onAuth, toast }) {
         `}
         <label>E-posta<input type="email" required value=${form.email} onInput=${e => set('email', e.target.value)} placeholder="idare@okul.meb.k12.tr" /></label>
         <label>Şifre<input type="password" required minlength="6" value=${form.password} onInput=${e => set('password', e.target.value)} placeholder="••••••" /></label>
+        ${mode === 'register' && html`<label class="chk" style="align-items:flex-start">
+          <input type="checkbox" checked=${form.kvkk} onChange=${e => set('kvkk', e.target.checked)} />
+          <span class="small"><a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('aydinlatma'); }}>Aydınlatma Metni</a>'ni ve <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Veri İşleme Sözleşmesi</a>'ni okudum, kabul ediyorum.</span>
+        </label>`}
         <button class="primary" style="justify-content:center" disabled=${busy}>${busy ? 'Bekleyin...' : (mode === 'login' ? 'Giriş Yap' : 'Okul Hesabı Oluştur')}</button>
       </form>
-      <div class="small mute">Program PDF'lerinizi yükleyip anlık ve planlı izinleri yönetebilir, tek tıkla nöbetçi eşleştirmesi ve WhatsApp/A4 çıktısı alabilirsiniz.</div>
+      <div class="notice warn small">Yeni okul hesapları <b>${cfg?.trialLimit || 3} ücretsiz deneme hakkıyla</b> açılır (çıktılar filigranlı). Yıllık okul lisansı: <b>${cfg?.price || 400} TL</b> (okul/kurum gider pusulası ile indirimli <b>${cfg?.kurumPrice || 360} TL</b> net).</div>
     </div>
   </div>`;
 }
 
 // --- LIVE CARD PREVIEW ---
-function ShareCardPreview({ dayData, sortKey, sortDir, onSort, onDownload, onShare, onCopyText, onPrintSheet, onPrintDuty }) {
+function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDownload, onShare, onCopyText, onPrintSheet, onPrintDuty }) {
+  const wm = Boolean(watermarked ?? dayData.license?.watermarked);
   const color = dayData.org?.settings?.cardColor || '#1b7f4b';
   const showDuty = dayData.org?.settings?.showDutyChangesOnCard ?? true;
   const showPeriods = dayData.org?.settings?.showLeavePeriodsOnCard ?? true;
@@ -169,7 +181,8 @@ function ShareCardPreview({ dayData, sortKey, sortDir, onSort, onDownload, onSha
   const arrow = k => sortKey === k ? (sortDir === 'desc' ? '↓ ' : '↑ ') : '';
 
   return html`<div class="stack">
-    <div class="share-card">
+    <div class=${'share-card' + (wm ? ' wm-card' : '')}>
+      ${wm && html`<div class="wm-overlay"><span>DENEME SÜRÜMÜ</span></div>`}
       <div class="sc-banner" style=${{ background: color }}>${formatDateTr(dayData.date).card} Günü Görevlendirilenler</div>
       <div class="sc-inner">
         <table class="sc-table">
@@ -203,11 +216,14 @@ function ShareCardPreview({ dayData, sortKey, sortDir, onSort, onDownload, onSha
           <span style="color:#374151;text-align:right">${a.reason}</span>
         </div>`) : html`<div class="small" style="text-align:center;color:#6b7280;padding:8px">Gelemeyen öğretmen yok.</div>`}
       </div>
-      <div class="sc-foot">${dayData.org?.name || ''}</div>
+      <div class="sc-foot">${dayData.org?.name || ''}${wm ? ' — DENEME SÜRÜMÜ' : ''}</div>
     </div>
 
     <div class="card tight stack">
-      <div class="small mute" style="font-weight:700">Paylaşım & Çıktılar</div>
+      <div class="row between">
+        <div class="small mute" style="font-weight:700">Paylaşım & Çıktılar</div>
+        ${wm && html`<span class="badge warn">Deneme Filigranı</span>`}
+      </div>
       <div class="row">
         <button class="primary grow" style="justify-content:center" onClick=${onDownload}>PNG Kart İndir</button>
         ${navigator.canShare && html`<button onClick=${onShare}>Paylaş</button>`}
@@ -457,7 +473,7 @@ function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = fa
 }
 
 // --- DAILY VIEW ---
-function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toast }) {
+function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGoLicense, onLicenseChange, toast }) {
   const [dayData, setDayData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [sortKey, setSortKey] = useState('period');
@@ -465,11 +481,22 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
   const [showAddAbs, setShowAddAbs] = useState(false);
   const [editingAbs, setEditingAbs] = useState(null);
 
+  const syncDay = d => {
+    setDayData(d);
+    if (d?.license) onLicenseChange?.(d.license);
+  };
+
+  const handleErr = err => {
+    if (err?.data?.license) onLicenseChange?.(err.data.license);
+    toast(err.message, 'bad');
+    if (err.status === 402) onGoLicense?.();
+  };
+
   async function load(d = date) {
     setLoading(true);
     try {
       const data = await api(`/api/day/${d}`);
-      setDayData(data);
+      syncDay(data);
     } catch (err) {
       toast(err.message, 'bad');
     } finally {
@@ -482,18 +509,19 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
   async function runAuto() {
     try {
       const res = await api(`/api/day/${date}/auto-assign`, { method: 'POST', body: { includeDuties: true } });
-      setDayData(res.day);
+      syncDay(res.day);
       const r = res.result;
-      toast(`${r.assignedLessons} ders, ${r.assignedDuties} nöbet eşleştirildi.${r.unassignedLessons ? ` (${r.unassignedLessons} ders boş kaldı)` : ''}`, r.unassignedLessons ? 'warn' : 'ok');
+      const trialMsg = res.day?.license?.status === 'trial' ? ` · Kalan deneme: ${res.day.license.trialLeft}/${res.day.license.trialLimit}` : '';
+      toast(`${r.assignedLessons} ders, ${r.assignedDuties} nöbet eşleştirildi.${r.unassignedLessons ? ` (${r.unassignedLessons} ders boş kaldı)` : ''}${trialMsg}`, r.unassignedLessons ? 'warn' : 'ok');
     } catch (err) {
-      toast(err.message, 'bad');
+      handleErr(err);
     }
   }
 
   async function resetAuto() {
     try {
       const res = await api(`/api/day/${date}/assignments`, { method: 'DELETE' });
-      setDayData(res.day);
+      syncDay(res.day);
       toast('Kilitli olmayan otomatik atamalar temizlendi.');
     } catch (err) {
       toast(err.message, 'bad');
@@ -517,7 +545,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
       else if (val === '__merged__') body.status = 'merged';
       else body.assigned_teacher_id = +val;
       const res = await api(`/api/day/${date}/assignment`, { method: 'PUT', body });
-      setDayData(res.day);
+      syncDay(res.day);
     } catch (err) {
       if (err.status === 409) {
         if (confirm(`${err.message}\n\nYine de bu öğretmeni atamak istiyor musunuz?`)) {
@@ -526,11 +554,11 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
               method: 'PUT',
               body: { period: lesson.period, class_name: lesson.class_name, subject_code: lesson.subject_code, absent_teacher_id: lesson.absent_teacher_id, assigned_teacher_id: +val, force: true },
             });
-            setDayData(res.day);
-          } catch (e2) { toast(e2.message, 'bad'); }
+            syncDay(res.day);
+          } catch (e2) { handleErr(e2); }
         }
       } else {
-        toast(err.message, 'bad');
+        handleErr(err);
       }
     }
   }
@@ -551,9 +579,9 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
           force: true,
         },
       });
-      setDayData(res.day);
+      syncDay(res.day);
     } catch (err) {
-      toast(err.message, 'bad');
+      handleErr(err);
     }
   }
 
@@ -563,9 +591,9 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
         method: 'PUT',
         body: { location: dn.location, absent_teacher_id: dn.absent_teacher_id, substitute_teacher_id: val ? +val : null },
       });
-      setDayData(res.day);
+      syncDay(res.day);
     } catch (err) {
-      toast(err.message, 'bad');
+      handleErr(err);
     }
   }
 
@@ -753,6 +781,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, toas
 
         <${ShareCardPreview}
           dayData=${dayData}
+          watermarked=${dayData.license?.watermarked}
           sortKey=${sortKey}
           sortDir=${sortDir}
           onSort=${handleSort}
@@ -1515,20 +1544,304 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
   </div>`;
 }
 
+// --- LİSANS & ÖDEME (HAVALE/EFT + GİDER PUSULASI) ---
+function LicenseView({ license, cfg, onLicenseChange, onOpenLegal, toast }) {
+  const [d, setD] = useState(null);
+  const [payer, setPayer] = useState('kisi');
+  const [payerName, setPayerName] = useState('');
+  const [ok, setOk] = useState([false, false]);
+  const [busy, setBusy] = useState(false);
+
+  const loadPay = () => api('/api/pay').then(res => {
+    setD(res);
+    if (res.license) onLicenseChange?.(res.license);
+  }).catch(err => toast(err.message, 'bad'));
+
+  useEffect(() => { loadPay(); }, []);
+
+  const copy = async (txt, msg = 'Kopyalandı.') => {
+    try { await navigator.clipboard.writeText(txt); toast(msg, 'ok'); }
+    catch { toast('Kopyalanamadı.', 'bad'); }
+  };
+
+  async function act(path, body, msg) {
+    setBusy(true);
+    try {
+      const res = await api(path, { method: 'POST', body });
+      setD(res);
+      if (res.license) onLicenseChange?.(res.license);
+      if (msg) toast(msg, 'ok');
+    } catch (err) {
+      toast(err.message, 'bad');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const lic = d?.license || license || {};
+  const o = d?.order;
+  const s = d?.seller;
+  const pct = Math.round(((d?.stopaj ?? cfg?.stopaj) || 0.17) * 100);
+  const price = d?.price ?? cfg?.price ?? 400;
+  const kurumPrice = d?.kurumPrice ?? cfg?.kurumPrice ?? 360;
+  const stopajRate = d?.stopaj ?? cfg?.stopaj ?? 0.17;
+  const kurumGross = Math.round((kurumPrice / (1 - stopajRate)) * 100) / 100;
+  const kurumStopaj = Math.round((kurumGross - kurumPrice) * 100) / 100;
+  const payLine = (k, v, copyVal) => html`<div class="pay-line"><span class="mute">${k}</span><b>${v}</b>${copyVal && html`<button type="button" class="sm" onClick=${() => copy(copyVal)}>Kopyala</button>`}</div>`;
+  const desc = o && `${o.name} bedeli (DersNöbet bilgisayar programı kullanım lisansı, GVK md. 18), sipariş ${o.ref}`;
+
+  const statusBadge = lic.status === 'active'
+    ? html`<span class="badge ok">Lisanslı</span>`
+    : lic.status === 'trial'
+      ? html`<span class="badge warn">Deneme (${lic.trialLeft ?? 0}/${lic.trialLimit ?? 3} hak)</span>`
+      : lic.status === 'blocked'
+        ? html`<span class="badge bad">Askıda</span>`
+        : html`<span class="badge bad">${lic.status === 'expired' ? 'Süresi Doldu' : 'Deneme Hakkı Doldu'}</span>`;
+
+  return html`<div class="stack" style="max-width:860px">
+    <div class="card stack">
+      <div class="row between">
+        <h2 style="margin:0">Lisans & Ödeme</h2>
+        ${statusBadge}
+      </div>
+      <div class="small mute">
+        ${lic.status === 'active' && lic.until
+          ? `Aktif lisans bitiş tarihi: ${new Date(lic.until).toLocaleDateString('tr-TR')}${lic.pending ? ' (ödeme onayı bekleniyor)' : ''} · Tüm çıktılar filigransız, sınırsız görevlendirme.`
+          : lic.status === 'trial'
+            ? `Deneme sürümündesiniz: kalan ${lic.trialLeft}/${lic.trialLimit} görevlendirme hakkı. Deneme çıktıları DENEME SÜRÜMÜ filigranı taşır.`
+            : lic.status === 'blocked'
+              ? (lic.docHold ? 'Gider pusulası örneği yüklenmediği için lisansınız askıda. Aşağıdan belgeyi yükleyince otomatik açılır.' : 'Hesabınız askıda. Satıcıyla iletişime geçin.')
+              : `Deneme/lisans süreniz sona erdi. Sınırsız ve filigransız kullanım için yıllık okul lisansını (${tl(price)}) aktifleştirebilirsiniz.`}
+      </div>
+
+      ${!d ? html`<div class="mute small">Yükleniyor...</div>`
+      : !d.open && !o ? html`<div class="notice warn">Online satış henüz açılmadı.${d.contact ? ` Lisans için iletişim: ${d.contact}` : ''}</div>`
+      : o ? html`<div class="stack">
+          <div class="row between">
+            <b>${o.name}</b>
+            <span class=${'badge ' + (o.status === 'bildirildi' ? 'warn' : '')}>${o.status === 'bildirildi' ? 'Ödeme Onayı Bekleniyor' : 'Ödeme Bekleniyor'}</span>
+          </div>
+          ${o.status === 'bekliyor'
+            ? html`<ol class="small" style="margin:0;padding-left:20px">
+                <li>Aşağıdaki hesaba <b>${tl(o.net)}</b> gönderin.</li>
+                <li>Havale/EFT açıklamasına yalnızca <b>${o.ref}</b> yazın.</li>
+                <li>Ödemeyi gönderdikten sonra <b>Ödemeyi yaptım</b> düğmesine basın.</li>
+              </ol>`
+            : html`<div class="notice ok small">${new Date(o.notified).toLocaleDateString('tr-TR')} tarihinde ödeme bildiriminiz alındı. Hesaba geçince lisansınız onaylanır (genellikle aynı gün).</div>`}
+          <div class="pay-box">
+            ${payLine('Alıcı', s.name, s.name)}
+            ${payLine('IBAN', s.iban, s.iban.replace(/\s/g, ''))}
+            ${payLine('Gönderilecek Tutar', tl(o.net), String(o.net))}
+            ${payLine('Açıklama Kodu', o.ref, o.ref)}
+          </div>
+          ${o.payer === 'kurum' && html`<div class="stack">
+            <b>Okul / Kurum Ödemesi (Gider Pusulası — GVK md. 18)</b>
+            <p class="small" style="margin:0">Satıcı fatura düzenlemez. Kurumlara indirimli net tutar: <b>${tl(o.net)}</b>. Gider pusulası brüt <b>${tl(o.gross)}</b> üzerinden düzenlenir; ${tl(o.stopaj)} (%${pct}) gelir vergisi stopajını kurum vergi dairesine öder, ${tl(o.net)} satıcının hesabına yatırılır.</p>
+            <div class="notice bad small"><b>Önemli:</b> İmzalı gider pusulası örneği ödemeden sonra <b>${d.docDays} gün içinde</b> aşağıdan sisteme yüklenmelidir. Yüklenmezse lisans askıya alınır.</div>
+            <div class="pay-box">
+              ${payLine('Satıcı Adı Soyadı', s.name)}
+              ${payLine('T.C. Kimlik No', s.tckn || ('Satıcıdan isteyin: ' + (d.contact || '')))}
+              ${payLine('Adres', s.address || ('Satıcıdan isteyin: ' + (d.contact || '')))}
+              ${payLine('Gider Pusulası Brüt', tl(o.gross))}
+              ${payLine(`Stopaj (%${pct})`, tl(o.stopaj))}
+              ${payLine('Açıklama', desc)}
+            </div>
+            <div><button type="button" onClick=${() => copy(`Gider pusulası bilgileri\nSatıcı: ${s.name}\nT.C. kimlik no: ${s.tckn || '-'}\nAdres: ${s.address || '-'}\nIBAN: ${s.iban}\nBrüt tutar: ${tl(o.gross)}\nStopaj (%${pct}): ${tl(o.stopaj)}\nÖdenecek net tutar: ${tl(o.net)}\nAçıklama: ${desc}`, 'Muhasebe bilgileri kopyalandı.')}>Tüm bilgileri kopyala (muhasebe için)</button></div>
+          </div>`}
+          ${o.status === 'bekliyor' && html`<div class="row">
+            <button type="button" class="primary" disabled=${busy} onClick=${() => confirm(`${tl(o.net)} tutarındaki ödemeyi ${o.ref} açıklamasıyla gönderdiniz mi?`) && act('/api/pay/notify', { ref: o.ref }, 'Ödeme bildiriminiz alındı.')}>Ödemeyi yaptım</button>
+            <button type="button" class="danger" disabled=${busy} onClick=${() => confirm('Sipariş iptal edilsin mi?') && act('/api/pay/cancel', { ref: o.ref }, 'Sipariş iptal edildi.')}>Siparişi iptal et</button>
+          </div>`}
+        </div>`
+      : html`<div class="stack">
+          <div class="card tight" style="border-color:var(--ok);background:var(--ok2)">
+            <div class="row between">
+              <div>
+                <h3 style="margin:0;color:var(--ok)">Yıllık Okul Lisansı</h3>
+                <div class="small" style="margin-top:4px">Sınırsız boş ders ve nöbet eşleştirme · Filigransız PNG kart, WhatsApp, A4 imza föyü & Excel raporu · PDF içe aktarma ve canlı inceleme stüdyosu · 12 ay tam erişim.</div>
+              </div>
+              <div style="text-align:right;white-space:nowrap">
+                <div style="font-size:1.5rem;font-weight:800;color:var(--ok)">${tl(price)}</div>
+                <div class="small mute">yıllık · tek seferlik</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fields">
+            <label>Kim ödeyecek?
+              <select value=${payer} onChange=${e => setPayer(e.target.value)}>
+                <option value="kisi">Kişisel / Bireysel Ödeme — ${tl(price)}</option>
+                <option value="kurum">Okul / Kurum Ödemesi (Gider Pusulası — ${tl(kurumPrice)} net)</option>
+              </select>
+            </label>
+            <label>${payer === 'kurum' ? 'Ödemeyi yapacak kurumun adı' : 'Havaleyi gönderecek kişinin adı soyadı'}
+              <input value=${payerName} onInput=${e => setPayerName(e.target.value)} placeholder=${payer === 'kurum' ? 'Örn: Atatürk Lisesi Okul Aile Birliği' : 'Ad Soyad'} />
+            </label>
+          </div>
+
+          <div class="notice ${payer === 'kurum' ? 'warn' : 'ok'} small">
+            <b>Toplam: ${tl(payer === 'kurum' ? kurumPrice : price)} / yıl</b>
+            ${payer === 'kurum'
+              ? html` (kurumlara indirimli net tutar) — Ayrıca kurum ${tl(kurumStopaj)} (%${pct}) stopajı vergi dairesine öder; gider pusulası brüt tutarı <b>${tl(kurumGross)}</b> olur. İmzalı gider pusulası <b>${d.docDays} gün</b> içinde yüklenmelidir.`
+              : html` (tüm vergiler dahil, ek ücret yok).`}
+          </div>
+
+          <label class="chk" style="align-items:flex-start">
+            <input type="checkbox" checked=${ok[0]} onChange=${e => setOk([e.target.checked, ok[1]])} />
+            <span class="small"><a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('onbilgi'); }}>Ön bilgilendirme formu ve lisans koşullarını</a> ve <a href="#" onClick=${e => { e.preventDefault(); onOpenLegal('sozlesme'); }}>Veri İşleme Sözleşmesi</a>'ni okudum, kabul ediyorum.</span>
+          </label>
+          <label class="chk" style="align-items:flex-start">
+            <input type="checkbox" checked=${ok[1]} onChange=${e => setOk([ok[0], e.target.checked])} />
+            <span class="small">Lisansın ödemem onaylanınca hemen açılmasını istiyorum. Hemen kullanıma açılan dijital içerikte cayma hakkım olmadığını biliyorum.</span>
+          </label>
+
+          <div class="row">
+            <button type="button" class="primary" disabled=${busy} onClick=${() => {
+              if (!ok[0] || !ok[1]) return toast('Devam etmek için iki onay kutusunu da işaretleyin.', 'bad');
+              if (payerName.trim().length < 3) return toast('Ödeyen kişi veya kurum adını girin.', 'bad');
+              act('/api/pay/order', { payer, payerName: payerName.trim(), consent: d.terms });
+            }}>Ödeme Bilgilerini Göster</button>
+            <span class="small mute">Havale / EFT ile ödeme (kartlı ödeme şu an yok).</span>
+          </div>
+        </div>`}
+
+      ${(d?.docs || []).map(x => html`<div class="card tight stack" key=${x.ref} style="border-color:var(--warn)">
+        <div class="row between">
+          <b>Gider Pusulası Bekleniyor</b>
+          <span class="badge warn">${x.ref}</span>
+        </div>
+        <div class="small">İmzalı gider pusulası örneğini yükleyin (PDF, JPG veya PNG, en fazla 5 MB). ${x.docDue ? html`<b>Son gün: ${new Date(x.docDue).toLocaleDateString('tr-TR')}.</b>` : ''}</div>
+        <label class="btn" style="align-self:flex-start;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:var(--ok);color:#fff;padding:8px 14px;border-radius:9px;font-weight:600;font-size:.88rem">
+          Gider Pusulasını Yükle
+          <input type="file" accept="application/pdf,image/jpeg,image/png" hidden disabled=${busy} onChange=${e => {
+            const file = e.target.files[0]; e.target.value = '';
+            if (!file) return;
+            if (file.size > 5e6) return toast('Dosya 5 MB’tan büyük.', 'bad');
+            const rd = new FileReader();
+            rd.onload = () => act('/api/pay/doc', { ref: x.ref, name: file.name, type: file.type, data: String(rd.result).split(',')[1] }, 'Gider pusulası yüklendi. Teşekkürler.');
+            rd.readAsDataURL(file);
+          }} />
+        </label>
+      </div>`)}
+
+      ${d?.history?.length > 0 && html`<div class="small mute">
+        <b>Ödeme Geçmişi:</b> ${d.history.map(h => `${new Date(h.done).toLocaleDateString('tr-TR')} · ${h.name} · ${tl(h.amount)} · ${h.ref}`).join(' | ')}
+      </div>`}
+    </div>
+  </div>`;
+}
+
 // --- SITE ADMIN VIEW ---
+function PayAdmin({ orders, settings, reload, toast }) {
+  const [st, setSt] = useState(settings || {});
+  useEffect(() => { setSt(settings || {}); }, [settings]);
+  const OST = {
+    bekliyor: ['Ödeme bekleniyor', ''],
+    bildirildi: ['Ödeme bildirildi', 'warn'],
+    onaylandi: ['Onaylandı', 'ok'],
+    reddedildi: ['Reddedildi', 'bad'],
+    askida: ['Askıda (gider pusulası)', 'bad'],
+  };
+  const late = o => o.payer === 'kurum' && o.status === 'onaylandi' && !o.docAt && o.docDue && o.docDue < Date.now();
+  const open = (orders || []).filter(o => o.status === 'bekliyor' || o.status === 'bildirildi' || o.status === 'askida' || late(o));
+  const past = (orders || []).filter(o => !open.includes(o));
+
+  const actOrder = async (ref, action) => {
+    if (!confirm(action === 'approve' ? `${ref}: ödeme hesaba geçti mi? 1 yıllık lisans açılacak.` : `${ref}: sipariş reddedilsin mi?`)) return;
+    try { await api('/api/admin/order', { method: 'POST', body: { ref, action } }); toast(action === 'approve' ? 'Onaylandı, 1 yıl lisans eklendi.' : 'Reddedildi.', 'ok'); reload(); }
+    catch (err) { toast(err.message, 'bad'); }
+  };
+  const susp = async (ref, action) => {
+    if (!confirm(action === 'on' ? `${ref}: gider pusulası yüklenmediği için lisans askıya alınsın mı?` : `${ref}: askı kaldırılsın mı?`)) return;
+    try { await api('/api/admin/suspend', { method: 'POST', body: { ref, action } }); toast(action === 'on' ? 'Askıya alındı.' : 'Askı kaldırıldı.', 'ok'); reload(); }
+    catch (err) { toast(err.message, 'bad'); }
+  };
+  const openDoc = async ref => {
+    try {
+      const j = await api('/api/admin/doc', { method: 'POST', body: { ref } });
+      const blob = new Blob([Uint8Array.from(atob(j.data), c => c.charCodeAt(0))], { type: j.type });
+      window.open(URL.createObjectURL(blob), '_blank');
+    } catch (err) { toast(err.message, 'bad'); }
+  };
+
+  const renderRow = o => html`<tr key=${o.ref}>
+    <td class="small">${new Date(o.notified || o.created).toLocaleString('tr-TR')}</td>
+    <td><b>${o.org}</b></td>
+    <td class="mono">${o.ref}</td>
+    <td class="mono">${tl(o.net)}${o.payer === 'kurum' ? html`<div class="small mute">brüt ${tl(o.gross)}</div>` : ''}</td>
+    <td class="small">${o.payerName}</td>
+    <td><span class=${'badge ' + (OST[o.status]?.[1] || '')}>${OST[o.status]?.[0] || o.status}</span></td>
+    <td>
+      <div class="row" style="gap:5px">
+        ${o.payer === 'kurum' && o.status !== 'reddedildi' && (o.docAt
+          ? html`<button class="sm" onClick=${() => openDoc(o.ref)}>Belge</button>`
+          : html`<span class=${'small ' + (late(o) ? 'bad' : 'mute')}>${late(o) ? 'Belge gecikti' : 'Belge yok'}</span>`)}
+        ${(o.status === 'bekliyor' || o.status === 'bildirildi') && html`<button class="sm primary" onClick=${() => actOrder(o.ref, 'approve')}>Onayla</button><button class="sm danger" onClick=${() => actOrder(o.ref, 'reject')}>Reddet</button>`}
+        ${late(o) && html`<button class="sm danger" onClick=${() => susp(o.ref, 'on')}>Askıya al</button>`}
+        ${o.status === 'askida' && html`<button class="sm" onClick=${() => susp(o.ref, 'lift')}>Askıyı kaldır</button>`}
+      </div>
+    </td>
+  </tr>`;
+
+  const F = [
+    ['seller', 'Satıcı Adı Soyadı'],
+    ['email', 'E-posta'],
+    ['contact', 'Telefon'],
+    ['address', 'Açık Adres'],
+    ['iban', 'IBAN'],
+    ['iban_name', 'Hesap Sahibi Adı'],
+    ['tckn', 'T.C. Kimlik No (gider pusulası)'],
+  ];
+
+  return html`<div class="card stack">
+    <h3 style="margin:0">Ödemeler ${!st.iban && html`<span class="badge warn" style="margin-left:8px">IBAN girilmedi</span>`}</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tarih</th><th>Okul</th><th>Kod</th><th>Tutar</th><th>Ödeyen</th><th>Durum</th><th>İşlem</th></tr></thead>
+        <tbody>${open.length ? open.map(renderRow) : html`<tr><td colspan="7" class="mute" style="text-align:center">Bekleyen ödeme yok.</td></tr>`}</tbody>
+      </table>
+    </div>
+    ${past.length > 0 && html`<details><summary class="small" style="cursor:pointer">Geçmiş siparişler (${past.length})</summary>
+      <div class="table-wrap" style="margin-top:8px"><table><tbody>${past.map(renderRow)}</tbody></table></div>
+    </details>`}
+    <details open=${!st.iban}>
+      <summary class="small" style="cursor:pointer;font-weight:600">Satıcı ve Ödeme Bilgileri</summary>
+      <form class="stack" style="margin-top:10px" onSubmit=${async e => {
+        e.preventDefault();
+        try { await api('/api/admin/settings', { method: 'POST', body: st }); toast('Ödeme bilgileri kaydedildi.', 'ok'); reload(); }
+        catch (err) { toast(err.message, 'bad'); }
+      }}>
+        <div class="fields">
+          ${F.map(([k, lbl]) => html`<label key=${k}>${lbl}<input value=${st[k] || ''} onInput=${e => setSt(x => ({ ...x, [k]: e.target.value }))} /></label>`)}
+          <label>Gider pusulası yükleme süresi
+            <select value=${st.doc_days || '40'} onChange=${e => setSt(x => ({ ...x, doc_days: e.target.value }))}>
+              <option value="30">30 gün</option>
+              <option value="40">40 gün</option>
+              <option value="60">60 gün</option>
+            </select>
+          </label>
+          <label>"Ödemeyi yaptım" sonrası geçici açılış
+            <select value=${st.prov_days || '0'} onChange=${e => setSt(x => ({ ...x, prov_days: e.target.value }))}>
+              ${['0', '1', '2', '3'].map(n => html`<option value=${n}>${n === '0' ? 'Yok' : n + ' gün'}</option>`)}
+            </select>
+          </label>
+        </div>
+        <div class="row end"><button class="primary">Kaydet</button></div>
+      </form>
+    </details>
+  </div>`;
+}
+
 function AdminView({ toast }) {
-  const [orgs, setOrgs] = useState([]);
-  const [drafts, setDrafts] = useState({});
+  const [data, setData] = useState(null);
+  const [qStr, setQStr] = useState('');
+  const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function load() {
     setLoading(true);
     try {
-      const data = await api('/api/admin/orgs');
-      setOrgs(data.orgs || []);
-      const next = {};
-      for (const o of data.orgs || []) next[o.id] = { plan: o.plan || 'free', months: 12 };
-      setDrafts(next);
+      setData(await api('/api/admin/overview'));
     } catch (err) {
       toast(err.message, 'bad');
     } finally {
@@ -1537,58 +1850,93 @@ function AdminView({ toast }) {
   }
   useEffect(() => { load(); }, []);
 
-  async function saveOrgPlan(o) {
-    const d = drafts[o.id] || { plan: o.plan || 'free', months: 12 };
+  const updateOrg = async (id, body, msg) => {
     try {
-      await api(`/api/admin/orgs/${o.id}`, { method: 'PUT', body: { plan: d.plan, months: +d.months || 12 } });
-      toast(`${o.name} planı güncellendi.`, 'ok');
+      await api(`/api/admin/orgs/${id}`, { method: 'PUT', body });
+      toast(msg, 'ok');
       load();
     } catch (err) {
       toast(err.message, 'bad');
     }
-  }
+  };
 
-  return html`<div class="card stack">
+  if (!data) return html`<div class="card mute">Yükleniyor...</div>`;
+  const orgs = (data.orgs || []).filter(o => {
+    const st = o.license?.status || '';
+    if (filter === 'active' && st !== 'active') return false;
+    if (filter === 'trial' && st !== 'trial') return false;
+    if (filter === 'opportunity' && st !== 'trial_over' && st !== 'expired') return false;
+    if (filter === 'blocked' && st !== 'blocked') return false;
+    if (!qStr) return true;
+    return normTr(`${o.name} ${o.district || ''} ${o.owner || ''}`).includes(normTr(qStr));
+  });
+
+  const ST_LABEL = { active: ['Lisanslı', 'ok'], trial: ['Deneme', 'warn'], trial_over: ['Deneme Bitti', 'bad'], expired: ['Süresi Doldu', 'bad'], blocked: ['Askıda', 'bad'] };
+
+  return html`<div class="stack">
     <div class="row between">
-      <h2 style="margin:0">Site Yönetimi — Kurumlar (${orgs.length})</h2>
+      <h2 style="margin:0">Site Yönetimi</h2>
       <button class="sm" onClick=${load} disabled=${loading}>${loading ? 'Yükleniyor...' : 'Yenile'}</button>
     </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Okul Adı</th><th>İlçe</th><th>Öğretmen</th><th>Görevlendirme</th><th>Plan</th><th>Bitiş</th><th style="min-width:210px">Güncelle</th></tr></thead>
-        <tbody>
-          ${orgs.length ? orgs.map(o => {
-            const d = drafts[o.id] || { plan: o.plan || 'free', months: 12 };
-            const untilTxt = o.plan_until ? new Date(o.plan_until).toLocaleDateString('tr-TR') : '—';
-            return html`<tr key=${o.id}>
-              <td><b>${o.name}</b></td>
-              <td class="small mute">${o.district || '—'}</td>
-              <td class="mono">${o.teacher_count}</td>
-              <td class="mono">${o.assignment_count}</td>
-              <td><span class=${'badge ' + (o.plan === 'free' ? '' : 'ok')}>${o.plan}</span></td>
-              <td class="mono small">${untilTxt}</td>
-              <td>
-                <div class="row" style="flex-wrap:nowrap;gap:6px">
-                  <select style="width:90px" value=${d.plan} onChange=${e => setDrafts(x => ({ ...x, [o.id]: { ...d, plan: e.target.value } }))}>
-                    <option value="free">free</option>
-                    <option value="okul">okul</option>
-                    <option value="pro">pro</option>
-                  </select>
-                  <input type="number" min="1" max="60" style="width:62px" title="Eklenecek ay" value=${d.months} onInput=${e => setDrafts(x => ({ ...x, [o.id]: { ...d, months: +e.target.value } }))} />
-                  <button class="sm primary" onClick=${() => saveOrgPlan(o)}>Kaydet</button>
-                </div>
-              </td>
-            </tr>`;
-          }) : html`<tr><td colspan="7" class="mute" style="text-align:center;padding:16px">Kayıtlı kurum yok.</td></tr>`}
-        </tbody>
-      </table>
+
+    <div class="stats">
+      <div class="stat"><b>${data.totals.orgs}</b><span>Toplam Okul</span></div>
+      <div class="stat ok"><b>${data.totals.active}</b><span>Lisanslı</span></div>
+      <div class="stat warn"><b>${data.totals.trial}</b><span>Denemede</span></div>
+      <div class="stat bad"><b>${data.totals.opportunity}</b><span>Satış Fırsatı</span></div>
+      <div class="stat"><b>${data.totals.assignments}</b><span>Görevlendirme</span></div>
+    </div>
+
+    <${PayAdmin} orders=${data.orders} settings=${data.settings} reload=${load} toast=${toast} />
+
+    <div class="card stack">
+      <div class="row between">
+        <h3 style="margin:0">Kurumlar (${orgs.length})</h3>
+        <div class="row">
+          <input placeholder="Ara: okul, ilçe, e-posta" style="width:210px" value=${qStr} onInput=${e => setQStr(e.target.value)} />
+          <select style="width:140px" value=${filter} onChange=${e => setFilter(e.target.value)}>
+            <option value="">Tümü</option>
+            <option value="active">Lisanslı</option>
+            <option value="trial">Deneme</option>
+            <option value="opportunity">Fırsat</option>
+            <option value="blocked">Askıda</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Okul / E-posta</th><th>Öğretmen</th><th>Deneme</th><th>Durum</th><th>Bitiş</th><th style="min-width:250px">Hızlı İşlem</th></tr></thead>
+          <tbody>
+            ${orgs.length ? orgs.map(o => {
+              const lic = o.license || {};
+              const [lbl, cls] = ST_LABEL[lic.status] || [lic.status, ''];
+              return html`<tr key=${o.id}>
+                <td><b>${o.name}</b><div class="small mute">${[o.district, o.owner].filter(Boolean).join(' · ')}</div></td>
+                <td class="mono">${o.teacher_count}</td>
+                <td class="mono">${lic.trialUsed ?? 0}/${lic.trialLimit ?? 3}</td>
+                <td><span class=${'badge ' + cls}>${lbl}</span></td>
+                <td class="mono small">${lic.until ? new Date(lic.until).toLocaleDateString('tr-TR') : '—'}</td>
+                <td>
+                  <div class="row" style="gap:5px">
+                    <button class="sm primary" onClick=${() => updateOrg(o.id, { plan: 'okul', months: 12 }, `${o.name}: +12 ay lisans eklendi.`)}>+12 ay</button>
+                    <button class="sm" onClick=${() => updateOrg(o.id, { resetTrial: true }, `${o.name}: deneme hakkı sıfırlandı.`)}>Deneme 0</button>
+                    <button class="sm danger" onClick=${() => updateOrg(o.id, { blocked: !o.blocked }, o.blocked ? `${o.name}: askı kaldırıldı.` : `${o.name}: askıya alındı.`)}>${o.blocked ? 'Aç' : 'Askıya al'}</button>
+                  </div>
+                </td>
+              </tr>`;
+            }) : html`<tr><td colspan="6" class="mute" style="text-align:center;padding:16px">Eşleşen kurum yok.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>`;
 }
 
 // --- APP ROOT ---
 function App() {
-  const [auth, setAuth] = useState({ loading: true, user: null, org: null });
+  const [auth, setAuth] = useState({ loading: true, user: null, org: null, license: null });
+  const [cfg, setCfg] = useState({ price: 400, kurumPrice: 360, stopaj: 0.17, trialLimit: 3, docDays: 40 });
+  const [legalDoc, setLegalDoc] = useState(null);
   const [tab, setTab] = useState('daily');
   const [date, setDate] = useState(todayIso());
   const [schoolData, setSchoolData] = useState({ teachers: [], slots: [], duties: [], classNames: [], locations: [] });
@@ -1608,26 +1956,60 @@ function App() {
   }
 
   useEffect(() => {
+    api('/api/config').then(setCfg).catch(() => {});
     api('/api/me')
       .then(async d => {
-        setAuth({ loading: false, user: d.user, org: d.org });
+        setAuth({ loading: false, user: d.user, org: d.org, license: d.license || null });
         await loadSchool();
       })
-      .catch(() => setAuth({ loading: false, user: null, org: null }));
+      .catch(() => setAuth({ loading: false, user: null, org: null, license: null }));
   }, []);
 
   async function logout() {
     try { await api('/api/logout', { method: 'POST' }); } catch {}
     setTok('');
-    setAuth({ loading: false, user: null, org: null });
+    setAuth({ loading: false, user: null, org: null, license: null });
     setSchoolData({ teachers: [], slots: [], duties: [], classNames: [], locations: [] });
   }
 
+  const lic = auth.license;
+  const setLicense = next => { if (next) setAuth(a => ({ ...a, license: next })); };
+
   if (auth.loading) return html`<div class="wrap mute">Yükleniyor...</div>`;
-  if (!auth.user) return html`<${AuthScreen}
-    onAuth=${async d => { setAuth({ loading: false, user: d.user, org: d.org }); await loadSchool(); }}
-    toast=${toast}
-  />${toastMsg && html`<div class=${'toast ' + toastMsg.kind}>${toastMsg.msg}</div>`}`;
+  if (!auth.user) return html`<div>
+    <${AuthScreen}
+      cfg=${cfg}
+      onAuth=${async d => { setAuth({ loading: false, user: d.user, org: d.org, license: d.license || null }); api('/api/config').then(setCfg).catch(() => {}); await loadSchool(); }}
+      onOpenLegal=${setLegalDoc}
+      toast=${toast}
+    />
+    <${LegalModal} doc=${legalDoc} cfg=${cfg} onClose=${() => setLegalDoc(null)} />
+    ${toastMsg && html`<div class=${'toast ' + toastMsg.kind}>${toastMsg.msg}</div>`}
+  </div>`;
+
+  const bannerInfo = (() => {
+    if (!lic) return null;
+    if (lic.status === 'blocked') {
+      return {
+        cls: 'bad',
+        msg: lic.docHold ? 'Lisansınız askıya alındı: gider pusulası örneği henüz yüklenmedi.' : 'Hesabınız askıya alındı.',
+        cta: 'Lisans Sayfası',
+      };
+    }
+    if (lic.status === 'trial_over') {
+      return { cls: 'bad', msg: `Deneme sürümündeki ${lic.trialLimit} görevlendirme hakkınız doldu. Devam etmek için yıllık lisans (${tl(lic.price)}) satın alın.`, cta: 'Lisans Satın Al' };
+    }
+    if (lic.status === 'expired') {
+      return { cls: 'bad', msg: `Lisans süreniz doldu. Yenilemek için yıllık lisans (${tl(lic.price)}) alabilirsiniz.`, cta: 'Lisansı Yenile' };
+    }
+    if (lic.docs > 0) {
+      return { cls: 'warn', msg: 'Kurum ödemeniz için imzalı gider pusulası örneği henüz yüklenmedi.', cta: 'Belge Yükle' };
+    }
+    if (lic.status === 'trial') {
+      return { cls: 'warn', msg: `Deneme sürümü · Kalan hak: ${lic.trialLeft}/${lic.trialLimit} · Çıktılar filigranlıdır. Sınırsız kullanım: ${tl(lic.price)}/yıl.`, cta: 'Lisans Al' };
+    }
+    return null;
+  })();
 
   return html`<div>
     <header class="top">
@@ -1644,10 +2026,18 @@ function App() {
         <button class=${tab === 'import' ? 'on' : ''} onClick=${() => setTab('import')}>Program & Nöbet</button>
         <button class=${tab === 'reports' ? 'on' : ''} onClick=${() => setTab('reports')}>Raporlar</button>
         <button class=${tab === 'settings' ? 'on' : ''} onClick=${() => setTab('settings')}>Ayarlar</button>
+        <button class=${tab === 'license' ? 'on' : ''} onClick=${() => setTab('license')}>Lisans${lic && lic.status !== 'active' ? html` <span class="badge warn" style="margin-left:4px;font-size:.68rem">${lic.status === 'trial' ? `${lic.trialLeft}/${lic.trialLimit}` : '!'}</span>` : ''}</button>
         ${auth.user.super === 1 && html`<button class=${tab === 'admin' ? 'on' : ''} onClick=${() => setTab('admin')}>Yönetim</button>`}
       </nav>
       <button class="sm" onClick=${logout}>Çıkış</button>
     </header>
+
+    ${bannerInfo && tab !== 'license' && html`<div style="padding:0 16px">
+      <div class=${'lic-banner ' + bannerInfo.cls}>
+        <span>${bannerInfo.msg}</span>
+        <button class="sm primary" onClick=${() => setTab('license')}>${bannerInfo.cta}</button>
+      </div>
+    </div>`}
 
     <main class="wrap">
       ${tab === 'daily' && html`<${DailyView}
@@ -1656,6 +2046,8 @@ function App() {
         teachers=${schoolData.teachers}
         onNeedSchoolData=${loadSchool}
         onGoImport=${() => setTab('import')}
+        onGoLicense=${() => setTab('license')}
+        onLicenseChange=${setLicense}
         toast=${toast}
       />`}
       ${tab === 'absences' && html`<${AbsencesView}
@@ -1677,9 +2069,17 @@ function App() {
         onOrgUpdated=${async org => { setAuth(a => ({ ...a, org })); await loadSchool(); }}
         toast=${toast}
       />`}
+      ${tab === 'license' && html`<${LicenseView}
+        license=${lic}
+        cfg=${cfg}
+        onLicenseChange=${setLicense}
+        onOpenLegal=${setLegalDoc}
+        toast=${toast}
+      />`}
       ${tab === 'admin' && auth.user.super === 1 && html`<${AdminView} toast=${toast} />`}
     </main>
 
+    <${LegalModal} doc=${legalDoc} cfg=${cfg} onClose=${() => setLegalDoc(null)} />
     ${toastMsg && html`<div class=${'toast ' + toastMsg.kind}>${toastMsg.msg}</div>`}
   </div>`;
 }

@@ -40,9 +40,14 @@ export function sortAssignments(list, sortKey = 'period', dir = 'asc') {
   return copy;
 }
 
+const isWatermarked = (data, opts) => Boolean(opts?.watermarked ?? data?.license?.watermarked);
+
+const WM_SVG_DATA = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='170'%3E%3Ctext x='10' y='110' transform='rotate(-28 130 85)' font-family='Arial' font-weight='700' font-size='26' fill='rgba(217,68,58,0.22)'%3EDENEME S%C3%9CR%C3%9CM%C3%9C%3C/text%3E%3C/svg%3E";
+
 // 2x Retina WhatsApp / Pano PNG Kartı
 export function renderAssignmentCardCanvas(dayData, opts = {}) {
   const scale = opts.scale || 2;
+  const wm = isWatermarked(dayData, opts);
   const W = 720;
   const pad = 28;
   const color = opts.color || dayData.org?.settings?.cardColor || '#1b7f4b';
@@ -256,10 +261,34 @@ export function renderAssignmentCardCanvas(dayData, opts = {}) {
   }
 
   // Alt okul adı
-  ctx.fillStyle = '#6b7280';
+  ctx.fillStyle = wm ? '#b91c1c' : '#6b7280';
   ctx.font = `600 15px ${fontFam}`;
   ctx.textAlign = 'center';
-  ctx.fillText(dayData.org?.name || 'DersNöbet', W / 2, H - 22);
+  ctx.fillText(wm ? `${dayData.org?.name || 'DersNöbet'} — DENEME SÜRÜMÜ (Lisanssız Önizleme)` : (dayData.org?.name || 'DersNöbet'), W / 2, H - 22);
+
+  // Deneme sürümü filigranı (döşemeli + orta büyük çapraz damga)
+  if (wm) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(217, 68, 58, 0.22)';
+    ctx.font = `700 28px ${fontFam}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let wy = -40; wy < H + 120; wy += 160) {
+      for (let wx = -60; wx < W + 140; wx += 270) {
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(-28 * Math.PI / 180);
+        ctx.fillText('DENEME SÜRÜMÜ', 0, 0);
+        ctx.restore();
+      }
+    }
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(-30 * Math.PI / 180);
+    ctx.fillStyle = 'rgba(217, 68, 58, 0.28)';
+    ctx.font = `800 50px ${fontFam}`;
+    ctx.fillText('DENEME SÜRÜMÜ · DERSNÖBET', 0, 0);
+    ctx.restore();
+  }
 
   return canvas;
 }
@@ -287,9 +316,12 @@ export async function downloadOrShareCard(dayData, opts = {}, mode = 'download')
 }
 
 export function formatWhatsAppText(dayData, opts = {}) {
+  const wm = isWatermarked(dayData, opts);
   const dateLabel = formatDateTr(dayData.date).card;
   const rows = sortAssignments(dayData.activeAssignments || [], opts.sortKey || 'period', opts.sortDir || 'asc');
-  const lines = [`*${dateLabel} Günü Görevlendirilenler*`];
+  const lines = [];
+  if (wm) lines.push('⚠️ *[DENEME SÜRÜMÜ — DersNöbet]*', '');
+  lines.push(`*${dateLabel} Günü Görevlendirilenler*`);
   if (dayData.org?.name) lines.push(dayData.org.name);
   lines.push('');
   if (rows.length) {
@@ -314,6 +346,7 @@ export function formatWhatsAppText(dayData, opts = {}) {
   } else {
     lines.push('• Yok');
   }
+  if (wm) lines.push('', '_Deneme sürümü çıktısı — Filigransız kullanım için yıllık lisans (400 TL)._');
   return lines.join('\n');
 }
 
@@ -331,8 +364,17 @@ function openPrintDoc(html) {
   setTimeout(() => w.print(), 250);
 }
 
+const PRINT_WM_CSS = `
+  body.wm { position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .wm-bg { position: fixed; inset: 0; pointer-events: none; z-index: 9999; background-repeat: repeat; background-image: url("${WM_SVG_DATA}"); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .wm-center { position: fixed; left: -10%; right: -10%; top: 42%; text-align: center; transform: rotate(-30deg); font-size: 46pt; font-weight: 800; color: rgba(217,68,58,0.22); pointer-events: none; z-index: 10000; letter-spacing: 3px; }
+  .wm-top { background: #b91c1c; color: #fff; text-align: center; font-weight: 700; font-size: 9.5pt; padding: 5px 8px; margin-bottom: 10px; border-radius: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+`;
+const PRINT_WM_HTML = `<div class="wm-bg"></div><div class="wm-center">DENEME SÜRÜMÜ</div><div class="wm-top">DENEME SÜRÜMÜ — RESMİ KULLANIM İÇİN LİSANS GEREKLİDİR (400 TL / YIL)</div>`;
+
 // Resmi A4 Günlük Görevlendirme Tebliğ / İmza Föyü
 export function printOfficialSheet(dayData) {
+  const wm = isWatermarked(dayData);
   const org = dayData.org || {};
   const dInfo = formatDateTr(dayData.date);
   const rows = sortAssignments(dayData.activeAssignments || [], 'period', 'asc');
@@ -351,7 +393,9 @@ export function printOfficialSheet(dayData) {
     h3 { font-size: 11pt; margin: 16px 0 6px; }
     .sign { margin-top: 34px; display: flex; justify-content: flex-end; }
     .sign > div { text-align: center; min-width: 220px; }
-  </style></head><body>
+    ${wm ? PRINT_WM_CSS : ''}
+  </style></head><body class="${wm ? 'wm' : ''}">
+  ${wm ? PRINT_WM_HTML : ''}
   <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>GÜNLÜK BOŞ DERS GÖREVLENDİRME VE TEBLİĞ ÇİZELGESİ</div>
   <div class="meta"><span><strong>Tarih:</strong> ${esc(dInfo.full)}</span><span><strong>Toplam Görev:</strong> ${rows.length} ders saati</span></div>
   <table>
@@ -373,6 +417,7 @@ export function printOfficialSheet(dayData) {
 
 // A4 Güncel Günlük Nöbet Çizelgesi
 export function printDutyRoster(dayData) {
+  const wm = isWatermarked(dayData);
   const org = dayData.org || {};
   const dInfo = formatDateTr(dayData.date);
   const roster = dayData.dayDutyRoster || [];
@@ -398,7 +443,9 @@ export function printDutyRoster(dayData) {
     .rules { font-size: 9.5pt; line-height: 1.45; margin-top: 16px; }
     .sign { margin-top: 28px; display: flex; justify-content: flex-end; }
     .sign > div { text-align: center; min-width: 220px; }
-  </style></head><body>
+    ${wm ? PRINT_WM_CSS : ''}
+  </style></head><body class="${wm ? 'wm' : ''}">
+  ${wm ? PRINT_WM_HTML : ''}
   <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>GÜNCEL NÖBET ÇİZELGESİ (${esc(DAY_NAMES[dayData.day] || '')} — ${esc(dInfo.full.split(' ')[0])})</div>
   <table>
     <thead><tr><th style="width:28%">Nöbet Yeri</th><th style="width:38%">Asıl Nöbetçi</th><th style="width:34%">Yedek Görevlendirilen</th></tr></thead>
@@ -418,6 +465,7 @@ export function printDutyRoster(dayData) {
 export function exportMonthlyXlsx(reportData) {
   const XLSX = globalThis.XLSX;
   if (!XLSX) return alert('Excel kütüphanesi yüklenemedi.');
+  const wm = isWatermarked(reportData);
   const wb = XLSX.utils.book_new();
 
   const summaryRows = (reportData.summary || []).map(r => ({
@@ -431,6 +479,7 @@ export function exportMonthlyXlsx(reportData) {
     'İzinli Ders Saati': r.absentLessons,
     'İzin Türleri': Object.entries(r.absentReasons || {}).map(([k, v]) => `${k} (${v})`).join(', '),
   }));
+  if (wm) summaryRows.unshift({ 'Öğretmen Adı': '⚠️ DENEME SÜRÜMÜ — Lisanssız çıktı (DersNöbet)' });
   const ws1 = XLSX.utils.json_to_sheet(summaryRows);
   XLSX.utils.book_append_sheet(wb, ws1, 'Ogretmen Ozet');
 
@@ -444,6 +493,7 @@ export function exportMonthlyXlsx(reportData) {
     'Gelmeyen Öğretmen': a.absent_name,
     'Manuel Kilit': a.manual_override ? 'Evet' : 'Hayır',
   }));
+  if (wm) detailRows.unshift({ 'Tarih': '⚠️ DENEME SÜRÜMÜ — Lisanssız çıktı (DersNöbet)' });
   const ws2 = XLSX.utils.json_to_sheet(detailRows);
   XLSX.utils.book_append_sheet(wb, ws2, 'Gunluk Detay');
 
