@@ -297,9 +297,9 @@ function AuthScreen({ cfg, onAuth, onOpenLegal, toast }) {
         <li>${ic('shield', 18)} <span>Her okulun verisi ayrı ve günlük yedekli</span></li>
       </ul>
       <div class="login-price">
-        <b>Yıllık Okul Lisansı: ${tl(cfg?.price || 400)}</b>
-        <span>${cfg?.trialLimit || 3} ücretsiz deneme hakkı (çıktılar filigranlı). Okul / Okul Aile Birliği gider pusulası ile indirimli <b>${tl(cfg?.kurumPrice || 360)}</b> net.</span>
-        <button type="button" class="sm" style="margin-top:10px;background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)" onClick=${() => setShowPricing(true)}>Fiyat & Ödeme Detaylarını Gör →</button>
+        <b>Ücretsiz Deneyin</b>
+        <span>Okul hesabınızı açın; ${cfg?.trialLimit || 3} ücretsiz görevlendirme hakkıyla PDF programlarınızı yükleyip sistemi hemen test edin.</span>
+        <button type="button" class="sm" style="margin-top:10px;background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)" onClick=${() => setShowPricing(true)}>Lisans & Fiyat Bilgileri →</button>
       </div>
     </div>
 
@@ -2484,16 +2484,13 @@ function App() {
       };
     }
     if (lic.status === 'trial_over') {
-      return { cls: 'bad', msg: `Deneme sürümündeki ${lic.trialLimit} görevlendirme hakkınız doldu. Devam etmek için yıllık lisans (${tl(lic.price)}) satın alın.`, cta: 'Lisans Al' };
+      return { cls: 'bad', msg: `Deneme sürümündeki ${lic.trialLimit} görevlendirme hakkınız tamamlandı. Kesintisiz devam etmek için lisansınızı etkinleştirin.`, cta: 'Lisans Sayfası' };
     }
     if (lic.status === 'expired') {
-      return { cls: 'bad', msg: `Lisans süreniz doldu. Yenilemek için yıllık lisans (${tl(lic.price)}) alabilirsiniz.`, cta: 'Yenile' };
+      return { cls: 'bad', msg: 'Lisans süreniz doldu. Kesintisiz devam etmek için lisansınızı yenileyebilirsiniz.', cta: 'Yenile' };
     }
     if (lic.docs > 0) {
       return { cls: 'warn', msg: 'Kurum ödemeniz için imzalı gider pusulası örneği henüz yüklenmedi.', cta: 'Belge Yükle' };
-    }
-    if (lic.status === 'trial') {
-      return { cls: 'warn', msg: `Deneme sürümü · Kalan hak: ${lic.trialLeft}/${lic.trialLimit} · Çıktılar filigranlıdır. Sınırsız: ${tl(lic.price)}/yıl.`, cta: 'Lisans Al' };
     }
     return null;
   })();
@@ -2531,7 +2528,7 @@ function App() {
 
         <div class="side-section">Hesap & Ayarlar</div>
         ${navBtn('settings', 'settings', 'Ayarlar & Yedek', 'Kurallar & zil saatleri')}
-        ${navBtn('license', 'key', 'Lisans & Ödeme', lic?.status === 'active' && lic.until ? `${new Date(lic.until).toLocaleDateString('tr-TR')}'e kadar` : `${tl(cfg?.price || 400)} / yıl`, lic?.status === 'trial' ? html`<span class="badge warn">${lic.trialLeft}/${lic.trialLimit}</span>` : (lic && lic.status !== 'active' ? html`<span class="badge bad">!</span>` : null))}
+        ${navBtn('license', 'key', 'Lisans & Ödeme', lic?.status === 'active' && lic.until ? `${new Date(lic.until).toLocaleDateString('tr-TR')}'e kadar` : (lic?.status === 'trial' ? 'Deneme sürümü' : 'Plan & ödeme'), lic?.status === 'trial' ? html`<span class="badge warn">${lic.trialLeft}/${lic.trialLimit}</span>` : (lic && lic.status !== 'active' ? html`<span class="badge bad">!</span>` : null))}
         ${auth.user.super === 1 && navBtn('admin', 'shield', 'Site Yönetimi', 'Ödemeler & okullar')}
       </nav>
 
