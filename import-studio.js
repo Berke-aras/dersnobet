@@ -213,6 +213,8 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
   const [selClassName, setSelClassName] = useState('');
   const [slotModal, setSlotModal] = useState(null);
   const [dutyModal, setDutyModal] = useState(null);
+  const [effectiveFrom, setEffectiveFrom] = useState('');
+  const [versionName, setVersionName] = useState('');
   const [newLocName, setNewLocName] = useState('');
 
   const [issues, setIssues] = useState(initialIssues || []);
@@ -457,7 +459,13 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
     }
     const cleanSlots = draft.slots.filter(s => s.class_name && s.teacher_name);
     const cleanDuties = draft.duties.filter(du => du.matched !== false && du.teacher_name);
-    onSave({ ...draft, slots: cleanSlots, duties: cleanDuties });
+    onSave({
+      ...draft,
+      slots: cleanSlots,
+      duties: cleanDuties,
+      ...(effectiveFrom ? { effective_from: effectiveFrom } : {}),
+      ...(versionName.trim() ? { version_name: versionName.trim() } : {}),
+    });
   };
 
   const sortedTeacherOptions = useMemo(() => {
@@ -705,6 +713,18 @@ export function ImportReviewStudio({ draft, setDraft, initialIssues, onValidateD
         </table>
       </div>
     </div>`}
+
+    <div class="card tight stack" style="background:var(--card)">
+      <div class="fields">
+        <label>Geçerlilik Başlangıcı (opsiyonel)
+          <input type="date" value=${effectiveFrom} onChange=${e => setEffectiveFrom(e.target.value)} />
+        </label>
+        <label>Sürüm Adı (opsiyonel)
+          <input value=${versionName} onInput=${e => setVersionName(e.target.value)} placeholder="Örn: Ocak 2027 Nöbeti / 2. Dönem" />
+        </label>
+      </div>
+      <div class="small mute">${effectiveFrom ? `Bu program <b>${effectiveFrom}</b> tarihinden itibaren geçerli olur. İleri tarih seçtiyseniz bugünkü canlı programınız bozulmaz.` : 'Boş bırakırsanız hemen geçerli olur. Tek nöbet PDF\'i dersleri, tek ders PDF\'i nöbetleri silmez.'}</div>
+    </div>
 
     <div class="row between">
       <div class="row">

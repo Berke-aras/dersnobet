@@ -1,6 +1,8 @@
 import { h, html, render, useState, useEffect, useMemo, useRef } from './vendor/preact-htm.js';
 import {
   DAY_NAMES,
+  DAY_SHORT,
+  MONTH_NAMES_TR,
   LEAVE_TYPES,
   DEFAULT_BELL_SCHEDULE,
   todayIso,
@@ -253,6 +255,89 @@ function monthBounds(ym) {
   const [y, m] = ym.split('-').map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, '0')}` };
+}
+
+function shiftMonth(ym, delta) {
+  const [y, m] = ym.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthLabelTr(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return `${MONTH_NAMES_TR[(m - 1) % 12] || ''} ${y}`;
+}
+
+function nextMondayIso(iso) {
+  const dow = dayOfDate(iso) || 1;
+  return addDaysIso(iso, 8 - dow);
+}
+
+// --- TÜRKÇE AÇILIR TAKVİM SEÇİCİ ---
+function CalendarPopover({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [ym, setYm] = useState(String(value || todayIso()).slice(0, 7));
+  const [calDays, setCalDays] = useState([]);
+  const wrapRef = useRef(null);
+
+  useEffect(() => { setYm(String(value || todayIso()).slice(0, 7)); }, [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    api(`/api/calendar?month=${ym}`).then(r => setCalDays(r.days || [])).catch(() => setCalDays([]));
+  }, [open, ym]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
+  const byDate = useMemo(() => new Map(calDays.map(d => [d.date, d])), [calDays]);
+  const [y, m] = ym.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const firstDow = dayOfDate(`${ym}-01`) || 1;
+  const cells = [];
+  for (let i = 1; i < firstDow; i++) cells.push(null);
+  for (let d = 1; d <= lastDay; d++) cells.push(`${ym}-${String(d).padStart(2, '0')}`);
+  const tIso = todayIso();
+
+  return html`<div class="cal-wrap" ref=${wrapRef}>
+    <button type="button" class="cal-trigger" onClick=${() => setOpen(v => !v)} aria-label="Takvim aç">
+      ${ic('calendar', 16)}
+      <span>${formatDateTr(value).full}</span>
+      <span class="small mute">▾</span>
+    </button>
+    ${open && html`<div class="cal-pop">
+      <div class="cal-head">
+        <button type="button" class="icon sm" onClick=${() => setYm(shiftMonth(ym, -1))} aria-label="Önceki ay">${ic('left', 14)}</button>
+        <b>${monthLabelTr(ym)}</b>
+        <button type="button" class="icon sm" onClick=${() => setYm(shiftMonth(ym, 1))} aria-label="Sonraki ay">${ic('right', 14)}</button>
+      </div>
+      <div class="row" style="gap:5px;margin-bottom:8px;justify-content:center">
+        <button type="button" class="sm" onClick=${() => setYm(todayIso().slice(0, 7))}>Bu Ay</button>
+        <button type="button" class="sm" onClick=${() => setYm(shiftMonth(todayIso().slice(0, 7), 1))}>Gelecek Ay</button>
+      </div>
+      <div class="cal-grid">
+        ${[1, 2, 3, 4, 5, 6, 7].map(d => html`<div class="cal-dow" key=${d}>${DAY_SHORT[d]}</div>`)}
+        ${cells.map((iso, i) => {
+          if (!iso) return html`<div key=${'e' + i}></div>`;
+          const info = byDate.get(iso);
+          const dow = dayOfDate(iso);
+          const cls = 'cal-day'
+            + (dow > 5 ? ' wknd' : '')
+            + (iso === tIso ? ' today' : '')
+            + (iso === value ? ' sel' : '')
+            + (info?.absenceCount > 0 ? (info.unassignedCount > 0 ? ' has-bad' : ' has-ok') : '');
+          return html`<button type="button" key=${iso} class=${cls} title=${info?.versionName || ''} onClick=${() => { onChange(iso); setOpen(false); }}>
+            <span>${+iso.slice(8)}</span>
+            ${info?.absenceCount > 0 && html`<span class="cal-dot"></span>`}
+          </button>`;
+        })}
+      </div>
+    </div>`}
+  </div>`;
 }
 
 // --- AUTH SCREEN ---
@@ -1039,12 +1124,15 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
     <div class="card tight row between">
       <div class="date-nav">
         <button class="icon" onClick=${() => setDate(addDaysIso(date, -1))} title="Önceki gün" aria-label="Önceki gün">${ic('left', 16)}</button>
-        <input type="date" value=${date} onChange=${e => setDate(e.target.value)} aria-label="Tarih" />
+        <${CalendarPopover} value=${date} onChange=${setDate} />
         <button class="icon" onClick=${() => setDate(addDaysIso(date, 1))} title="Sonraki gün" aria-label="Sonraki gün">${ic('right', 16)}</button>
       </div>
       <div class="row" style="gap:6px">
+        ${dayData?.programVersion && html`<span class="badge ok" title=${`Geçerlilik: ${dayData.programVersion.effective_from}`}>${dayData.programVersion.name}</span>`}
         <button class="sm" onClick=${() => setDate(todayIso())}>Bugün</button>
         <button class="sm" onClick=${() => setDate(addDaysIso(todayIso(), 1))}>Yarın</button>
+        <button class="sm" onClick=${() => setDate(nextMondayIso(todayIso()))}>Gelecek Pzt</button>
+        <button class="sm" onClick=${() => setDate(`${shiftMonth(todayIso().slice(0, 7), 1)}-01`)}>Gelecek Ay</button>
       </div>
     </div>
 
@@ -1339,15 +1427,56 @@ function AbsencesView({ teachers, periodsPerDay = 8, license, onLicenseChange, o
   const [list, setList] = useState([]);
   const [qStr, setQStr] = useState('');
   const [focusDate, setFocusDate] = useState(todayIso());
+  const [calYm, setCalYm] = useState(todayIso().slice(0, 7));
+  const [calDays, setCalDays] = useState([]);
+  const [prepBusy, setPrepBusy] = useState(false);
   const [editingAbs, setEditingAbs] = useState(null);
+
+  async function loadCal(targetYm = calYm) {
+    try {
+      const r = await api(`/api/calendar?month=${targetYm}`);
+      setCalDays(r.days || []);
+    } catch {}
+  }
 
   async function load() {
     try {
       const data = await api('/api/absences');
       setList(data.absences || []);
+      await loadCal(calYm);
     } catch (err) { toast(err.message, 'bad'); }
   }
   useEffect(() => { load(); }, []);
+  useEffect(() => { loadCal(calYm); }, [calYm]);
+
+  async function prepareMonth() {
+    const { from, to } = monthBounds(calYm);
+    setPrepBusy(true);
+    try {
+      const r = await api('/api/calendar/prepare-range', { method: 'POST', body: { from, to } });
+      if (r.license) onLicenseChange?.(r.license);
+      if (!r.preparedDays) toast(`${monthLabelTr(calYm)} için izinli gün bulunmuyor.`, 'warn');
+      else toast(`${monthLabelTr(calYm)}: ${r.preparedDays} gün hazırlandı (${r.assignedLessons} ders, ${r.assignedDuties} nöbet).`, r.unassignedLessons ? 'warn' : 'ok');
+      await loadCal(calYm);
+    } catch (err) {
+      if (err?.data?.license) onLicenseChange?.(err.data.license);
+      toast(err.message, 'bad');
+      if (err.status === 402) onGoLicense?.();
+    } finally {
+      setPrepBusy(false);
+    }
+  }
+
+  const calByDate = useMemo(() => new Map(calDays.map(d => [d.date, d])), [calDays]);
+  const calCells = useMemo(() => {
+    const [y, m] = calYm.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const firstDow = dayOfDate(`${calYm}-01`) || 1;
+    const out = [];
+    for (let i = 1; i < firstDow; i++) out.push(null);
+    for (let d = 1; d <= lastDay; d++) out.push(`${calYm}-${String(d).padStart(2, '0')}`);
+    return out;
+  }, [calYm]);
 
   const monday = useMemo(() => getMonday(focusDate), [focusDate]);
   const weekDays = [0, 1, 2, 3, 4].map(i => addDaysIso(monday, i));
@@ -1392,6 +1521,34 @@ function AbsencesView({ teachers, periodsPerDay = 8, license, onLicenseChange, o
             <div class="small mute">${DAY_NAMES[dayOfDate(d)]}</div>
             <div style="font-weight:700">${formatDateTr(d).short}</div>
             <div class=${'small ' + (cnt ? 'ok' : 'mute')}>${cnt ? `${cnt} izinli` : 'İzin yok'}</div>
+          </button>`;
+        })}
+      </div>
+    </div>
+
+    <div class="card tight stack month-cal">
+      <div class="row between">
+        <h3 style="margin:0">Aylık Takvim & Gelecek Ay Hazırlığı — ${monthLabelTr(calYm)}</h3>
+        <div class="row" style="gap:6px">
+          <button class="sm" onClick=${() => setCalYm(shiftMonth(calYm, -1))}>${ic('left', 14)} Önceki Ay</button>
+          <button class="sm" onClick=${() => setCalYm(todayIso().slice(0, 7))}>Bu Ay</button>
+          <button class="sm" onClick=${() => setCalYm(shiftMonth(calYm, 1))}>Gelecek Ay ${ic('right', 14)}</button>
+          <button class="sm primary" disabled=${prepBusy} onClick=${prepareMonth}>${ic('sparkles', 14)} ${prepBusy ? 'Hazırlanıyor...' : 'Bu Ayı Toplu Eşleştir'}</button>
+        </div>
+      </div>
+      <div class="cal-grid">
+        ${[1, 2, 3, 4, 5, 6, 7].map(d => html`<div class="cal-dow" key=${d}>${DAY_SHORT[d]}</div>`)}
+        ${calCells.map((iso, i) => {
+          if (!iso) return html`<div key=${'me' + i}></div>`;
+          const info = calByDate.get(iso);
+          const dow = dayOfDate(iso);
+          const cls = 'cal-day'
+            + (dow > 5 ? ' wknd' : '')
+            + (iso === todayIso() ? ' today' : '')
+            + (info?.absenceCount > 0 ? (info.unassignedCount > 0 ? ' has-bad' : ' has-ok') : '');
+          return html`<button type="button" key=${iso} class=${cls} title=${info?.versionName ? `Sürüm: ${info.versionName}` : ''} onClick=${() => onOpenDate(iso)}>
+            <span>${+iso.slice(8)}</span>
+            ${info?.absenceCount > 0 && html`<small>${info.absenceCount} iz.${info.assignedCount ? ' ✓' : ''}</small>`}
           </button>`;
         })}
       </div>
@@ -1463,7 +1620,11 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
   const [slotModal, setSlotModal] = useState(null);
   const [dutyModal, setDutyModal] = useState(null);
   const [editingTeacher, setEditingTeacher] = useState(null);
+  const [versions, setVersions] = useState([]);
   const fileRef = useRef(null);
+
+  const loadVersions = () => api('/api/program-versions').then(r => setVersions(r.versions || [])).catch(() => {});
+  useEffect(() => { loadVersions(); }, []);
 
   async function syncDocs(docs) {
     if (!docs.length) {
@@ -1551,16 +1712,40 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
     try {
       const res = await api('/api/import', { method: 'POST', body: { ...cleanDraft, mode } });
       await reloadSchoolData();
+      await loadVersions();
       setParsedDocs([]);
       setDraft(null);
       setDraftIssues([]);
-      toast(`Program kaydedildi (${res.summary.teacherCount} öğretmen, ${res.summary.slotCount} ders, ${res.summary.dutyCount} nöbet). Şimdi '+ İzin Ekle' ile gelmeyen öğretmenleri seçin.`, 'ok');
-      onGoDaily(todayIso());
+      if (res.summary.future) {
+        toast(`İleri tarihli sürüm kaydedildi: "${res.summary.versionName}" (${res.summary.effectiveFrom}). Bugünkü program değişmedi.`, 'ok');
+      } else {
+        toast(`Program kaydedildi (${res.summary.teacherCount} öğretmen, ${res.summary.slotCount} ders, ${res.summary.dutyCount} nöbet). Şimdi '+ İzin Ekle' ile gelmeyen öğretmenleri seçin.`, 'ok');
+        onGoDaily(todayIso());
+      }
     } catch (err) {
       toast(err.message, 'bad');
     } finally {
       setBusy(false);
     }
+  }
+
+  async function activateVersion(v) {
+    if (!confirm(`"${v.name}" sürümü hemen aktif edilsin mi?`)) return;
+    try {
+      await api(`/api/program-versions/${v.id}/activate`, { method: 'POST' });
+      await reloadSchoolData();
+      await loadVersions();
+      toast(`"${v.name}" aktif edildi.`, 'ok');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+
+  async function deleteVersion(v) {
+    if (!confirm(`"${v.name}" sürümü silinsin mi?`)) return;
+    try {
+      await api(`/api/program-versions/${v.id}`, { method: 'DELETE' });
+      await loadVersions();
+      toast('Program sürümü silindi.');
+    } catch (err) { toast(err.message, 'bad'); }
   }
 
   async function loadDemo() {
@@ -1672,6 +1857,24 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
           TeacherPicker=${TeacherPicker}
           toast=${toast}
         />`}
+      </div>`}
+      ${versions.length > 0 && html`<div class="card tight stack" style="background:var(--card2)">
+        <div>
+          <h3 style="margin:0">Dönem & Aylık Program Sürümleri</h3>
+          <div class="small mute">2. dönem veya gelecek ay PDF'lerini ileri tarih vererek kaydedebilirsiniz; günü gelince sistem otomatik o sürümü kullanır.</div>
+        </div>
+        <div class="pay-box">
+          ${versions.map(v => html`<div class="pay-line" key=${v.id}>
+            <span class="mono small">${v.effective_from}</span>
+            <b>${v.name} <span class="small mute" style="font-weight:400">· ${v.slotCount} ders · ${v.dutyCount} nöbet</span></b>
+            <div class="row" style="gap:5px">
+              ${v.isCurrent && html`<span class="badge ok">Aktif</span>`}
+              ${v.isFuture && html`<span class="badge warn">İleri Tarihli</span>`}
+              ${!v.isCurrent && html`<button type="button" class="sm primary" onClick=${() => activateVersion(v)}>Hemen Aktif Yap</button>`}
+              <button type="button" class="sm danger" onClick=${() => deleteVersion(v)}>Sil</button>
+            </div>
+          </div>`)}
+        </div>
       </div>`}
     </div>`}
 
@@ -1891,7 +2094,10 @@ function ReportsView({ toast }) {
         <div class="sub">Öğretmen bazlı doldurulan ders, yedek nöbet ve izin özetini inceleyin veya Excel olarak indirin.</div>
       </div>
       <div class="page-actions">
+        <button class="sm" onClick=${() => setYm(shiftMonth(ym, -1))}>${ic('left', 14)} Önceki Ay</button>
         <input type="month" style="width:auto" value=${ym} onChange=${e => setYm(e.target.value)} aria-label="Ay seçin" />
+        <button class="sm" onClick=${() => setYm(todayIso().slice(0, 7))}>Bu Ay</button>
+        <button class="sm" onClick=${() => setYm(shiftMonth(ym, 1))}>Gelecek Ay ${ic('right', 14)}</button>
         <button class="primary" disabled=${!data} onClick=${() => exportMonthlyXlsx(data)}>${ic('download', 16)} Excel (.xlsx)</button>
         <button disabled=${!data} onClick=${() => printMonthlyReport(data)}>${ic('printer', 16)} Resmi Aylık Çizelge</button>
       </div>
