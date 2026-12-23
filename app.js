@@ -746,15 +746,16 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
         ${navigator.canShare && html`<button onClick=${onShare}>${ic('share', 16)} Paylaş</button>`}
       </div>
       <button onClick=${onCopyText} style="justify-content:center;width:100%">${ic('copy', 16)} WhatsApp Metni Kopyala</button>
-      <div class="row">
-        <button class="grow" style="justify-content:center" onClick=${onPrintSheet}>${ic('printer', 16)} A4 İmza Föyü</button>
-        <button class="grow" style="justify-content:center" onClick=${onPrintDuty}>${ic('printer', 16)} A4 Nöbet</button>
-      </div>
-      <div class="row">
-        <button class="grow" style="justify-content:center" onClick=${onPrintSlips}>${ic('file', 16)} A4 Tebliğ Fişleri</button>
-        <button class="grow" style="justify-content:center" onClick=${() => setCleanOpen(true)}>${ic('maximize', 16)} Temiz Kart</button>
-        ${boardUrl && html`<a class="btn" href=${boardUrl} target="_blank" rel="noopener">${ic('tv', 16)} Pano</a>`}
-      </div>
+      <details open>
+        <summary class="small" style="cursor:pointer;font-weight:700;color:var(--ink2)">Resmi Çıktılar & Görünümler</summary>
+        <div class="out-grid">
+          <button class="sm" style="justify-content:center" onClick=${onPrintSheet}>${ic('printer', 14)} A4 İmza Föyü</button>
+          <button class="sm" style="justify-content:center" onClick=${onPrintDuty}>${ic('printer', 14)} A4 Nöbet</button>
+          <button class="sm" style="justify-content:center" onClick=${onPrintSlips}>${ic('file', 14)} Tebliğ Fişleri</button>
+          <button class="sm" style="justify-content:center" onClick=${() => setCleanOpen(true)}>${ic('maximize', 14)} Temiz Kart</button>
+          ${boardUrl && html`<a class="btn sm" style="grid-column:1 / -1;justify-content:center" href=${boardUrl} target="_blank" rel="noopener">${ic('tv', 14)} Dijital Pano (TV)</a>`}
+        </div>
+      </details>
       ${cleanOpen && html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) setCleanOpen(false); }}>
         <div class="card modal stack" style="max-width:460px;padding:14px">
           <div class=${'share-card' + (wm ? ' wm-card' : '')}>
@@ -1023,21 +1024,24 @@ function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = fa
     }
   }
 
+  const QUICK_REASONS = ['Görevli İzinli', 'Raporlu', 'Mazeret İzinli'];
   return html`<form class="stack" onSubmit=${submit}>
     <div class="fields">
       <label>Öğretmen
         <${TeacherPicker} teachers=${teachers} value=${teacherId} onChange=${setTeacherId} />
       </label>
-      <label>İzin Türü
-        <select value=${reason} onChange=${e => setReason(e.target.value)}>
-          ${LEAVE_TYPES.map(lt => html`<option value=${lt}>${lt}</option>`)}
-        </select>
-      </label>
       ${allowRange && html`
         <label>Başlangıç<input type="date" required value=${startDate} onChange=${e => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} /></label>
         <label>Bitiş<input type="date" required value=${endDate} onChange=${e => setEndDate(e.target.value)} /></label>
       `}
-      <label>Not (isteğe bağlı)<input value=${note} onInput=${e => setNote(e.target.value)} placeholder="Örn: İl dışı görev" /></label>
+      <label>İzin Türü
+        <div class="pill-bar" style="margin-top:4px;margin-bottom:5px">
+          ${QUICK_REASONS.map(q => html`<button type="button" key=${q} class=${'pill' + (reason === q ? ' on' : '')} onClick=${() => setReason(q)}>${q}</button>`)}
+        </div>
+        <select value=${reason} onChange=${e => setReason(e.target.value)} aria-label="Diğer izin türleri">
+          ${LEAVE_TYPES.map(lt => html`<option value=${lt}>${lt}</option>`)}
+        </select>
+      </label>
     </div>
     <div class="row between">
       <div class="row">
@@ -1047,10 +1051,11 @@ function AbsenceForm({ teachers, defaultDate, periodsPerDay = 8, allowRange = fa
             <button type="button" class=${'pill' + (periods.includes(p) ? ' on' : '')} onClick=${() => togglePeriod(p)}>${p}. ders</button>
           `)}
         </div>`}
+        <input style="width:auto;min-width:155px;max-width:220px" value=${note} onInput=${e => setNote(e.target.value)} placeholder="Not (opsiyonel)" aria-label="İsteğe bağlı not" />
       </div>
       <div class="row">
-        <label class="chk"><input type="checkbox" checked=${autoAssign} onChange=${e => setAutoAssign(e.target.checked)} /> Kaydedince otomatik eşleştir</label>
-        <button class="primary" disabled=${busy}>${busy ? 'Kaydediliyor...' : 'İzin Ekle'}</button>
+        <label class="chk"><input type="checkbox" checked=${autoAssign} onChange=${e => setAutoAssign(e.target.checked)} /> Otomatik eşleştir</label>
+        <button class="accent big" disabled=${busy}>${busy ? 'Kaydediliyor...' : 'Gelmeyen Ekle'}</button>
       </div>
     </div>
   </form>`;
@@ -1280,10 +1285,9 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
         <div class="sub">${dayData ? formatDateTr(date).full : 'Tarih seçin, izin ekleyin ve tek tıkla eşleştirin.'}</div>
       </div>
       <div class="page-actions">
-        <button class="accent" onClick=${() => setShowAddAbs(v => !v)}>${ic(showAddAbs ? 'x' : 'plus', 16)} ${showAddAbs ? 'Formu Kapat' : 'İzin Ekle'}</button>
-        <button class="primary" onClick=${runAuto} disabled=${dayData?.weekend}>${ic('sparkles', 16)} Otomatik Eşleştir</button>
-        ${dayData?.activeAssignments?.length > 0 && html`<button class="dark" onClick=${() => downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad'))}>${ic('download', 15)} PNG Kart İndir</button>`}
-        <button onClick=${resetAuto} title="Kilitli olmayan atamaları temizle">${ic('refresh', 15)} Sıfırla</button>
+        <button class="accent big" onClick=${() => setShowAddAbs(v => !v)}>${ic(showAddAbs ? 'x' : 'plus', 17)} ${showAddAbs ? 'Kapat' : 'Gelmeyen Ekle'}</button>
+        <button class="primary big" onClick=${runAuto} disabled=${dayData?.weekend}>${ic('sparkles', 17)} Otomatik Eşleştir</button>
+        <button class="icon ghost" onClick=${resetAuto} title="Kilitli olmayan atamaları sıfırla" aria-label="Atamaları sıfırla">${ic('refresh', 16)}</button>
       </div>
     </div>
 
@@ -1296,13 +1300,10 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
       <div class="row" style="gap:6px">
         ${dayData?.programVersion && html`<span class="badge ok" title=${`Geçerlilik: ${dayData.programVersion.effective_from}`}>${dayData.programVersion.name}</span>`}
         <button class="sm" onClick=${() => setDate(todayIso())}>Bugün</button>
-        <button class="sm" onClick=${() => setDate(addDaysIso(todayIso(), 1))}>Yarın</button>
-        <button class="sm" onClick=${() => setDate(nextMondayIso(todayIso()))}>Gelecek Pzt</button>
-        <button class="sm" onClick=${() => setDate(`${shiftMonth(todayIso().slice(0, 7), 1)}-01`)}>Gelecek Ay</button>
       </div>
     </div>
 
-    ${dayData && !dayData.weekend && (() => {
+    ${dayData && !dayData.weekend && !(dayData.activeAssignments?.length > 0) && (() => {
       const hasAbs = (dayData.absences?.length || 0) > 0;
       const hasAsg = (dayData.activeAssignments?.length || 0) > 0;
       const step2Done = hasAsg && dayData.stats.unassignedCount === 0;
@@ -1348,11 +1349,11 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
     </div>`}
 
     ${dayData && html`
-      <div class="stats">
-        <div class="stat"><b>${dayData.stats.absentCount}</b><span>Gelmeyen Öğretmen</span></div>
-        <div class=${'stat ' + (dayData.stats.unassignedCount > 0 ? 'bad' : '')}><b>${dayData.stats.totalNeeds}</b><span>Boş Ders${dayData.stats.unassignedCount > 0 ? ` · ${dayData.stats.unassignedCount} açıkta` : ''}</span></div>
-        <div class="stat ok"><b>${dayData.stats.assignedCount + dayData.stats.mergedCount}</b><span>Atanan / Birleştirilen</span></div>
-        <div class=${'stat ' + (dayData.stats.dutyNeedCount > dayData.stats.dutyCoveredCount ? 'warn' : '')}><b>${dayData.stats.dutyCoveredCount}/${dayData.stats.dutyNeedCount}</b><span>Yedek Nöbetçi</span></div>
+      <div class="kpi-strip">
+        <span class="kpi-item"><b>${dayData.stats.absentCount}</b> gelmeyen</span>
+        <span class=${'kpi-item ' + (dayData.stats.unassignedCount > 0 ? 'bad' : '')}><b>${dayData.stats.totalNeeds}</b> boş ders${dayData.stats.unassignedCount > 0 ? html` <span class="badge bad">${dayData.stats.unassignedCount} açıkta</span>` : ''}</span>
+        <span class="kpi-item ok"><b>${dayData.stats.assignedCount + dayData.stats.mergedCount}</b> atanan</span>
+        <span class=${'kpi-item ' + (dayData.stats.dutyNeedCount > dayData.stats.dutyCoveredCount ? 'warn' : '')}><b>${dayData.stats.dutyCoveredCount}/${dayData.stats.dutyNeedCount}</b> yedek nöbet</span>
       </div>
 
       <div class="mob-seg" role="tablist">
@@ -1510,6 +1511,8 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
               </div>
             ` : html`<div class="small mute" style="padding:10px 0">Bu gün boş kalan ders bulunmuyor.</div>`}
           </div>
+
+          ${!dayData.absences?.length && (dayData.dutyMatrix?.length || 0) > 0 && html`<${DutyMatrixPanel} dayData=${dayData} onMoveAssignment=${setAssignment} toast=${toast} />`}
 
           ${dayData.duties.length > 0 && html`<div class="card tight">
             <h3 style="margin-bottom:8px">Gelmeyen Nöbetçiler & Yedek Nöbetçi Atama</h3>
@@ -1867,14 +1870,14 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
     return okCount;
   }
 
-  async function handleFiles(files) {
+  async function handleFiles(files, forceType = null) {
     setBusy(true);
     try {
       const additions = [];
       for (const file of files) {
         const buf = await file.arrayBuffer();
         const pages = await extractPdfPages(buf);
-        additions.push({ fileName: file.name, pageCount: pages.length, type: 'unknown', pages });
+        additions.push({ fileName: file.name, pageCount: pages.length, type: forceType || 'unknown', ...(forceType ? { forceType } : {}), pages });
       }
       if (additions.length) {
         const next = [...parsedDocs, ...additions];
@@ -2030,13 +2033,34 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
         <button class="dark" disabled=${busy} onClick=${loadDemo}>Örnek Veri Yükle (Demo)</button>
       </div>
 
+      <div class="pdf-slots">
+        ${[
+          ['teacher_schedule', '1. Öğretmen Programı PDF', 'Zorunlu · Öğretmen el programı'],
+          ['duty_schedule', '2. Haftalık Nöbet PDF', 'Zorunlu · Nöbet çizelgesi'],
+          ['class_schedule', '3. Sınıf Programı PDF', 'Opsiyonel · Çapraz kontrol'],
+        ].map(([typeKey, title, subTxt]) => {
+          const hit = parsedDocs.find(d => d.type === typeKey);
+          return html`<label key=${typeKey} class=${'pdf-slot' + (hit ? ' done' : '')}
+            onDragOver=${e => e.preventDefault()}
+            onDrop=${e => { e.preventDefault(); if (e.dataTransfer.files?.length) handleFiles([...e.dataTransfer.files], typeKey); }}>
+            <input type="file" accept=".pdf,application/pdf" style="display:none"
+              onChange=${e => { if (e.target.files?.length) handleFiles([...e.target.files], typeKey); e.target.value = ''; }} />
+            <div class="row between" style="width:100%">
+              <b>${title}</b>
+              ${hit ? html`<span class="badge ok">✓ Yüklendi</span>` : html`<span class="badge">Seç</span>`}
+            </div>
+            <small>${hit ? `${hit.fileName} (${hit.pageCount} s.)` : subTxt}</small>
+          </label>`;
+        })}
+      </div>
+
       <div class="dropzone" onClick=${() => fileRef.current?.click()}
         onDragOver=${e => e.preventDefault()}
         onDrop=${e => { e.preventDefault(); if (e.dataTransfer.files?.length) handleFiles([...e.dataTransfer.files]); }}>
         <input ref=${fileRef} type="file" accept=".pdf,application/pdf" multiple style="display:none"
           onChange=${e => { if (e.target.files?.length) handleFiles([...e.target.files]); e.target.value = ''; }} />
-        <strong>${busy ? 'PDF işleniyor...' : 'PDF dosyalarını buraya sürükleyin veya tıklayıp seçin'}</strong>
-        <div class="small mute" style="margin-top:4px">PDF sayfaları güvenle okunup analiz edilir; kaydetmeden önce her alanı düzenleyebilirsiniz.</div>
+        <strong>${busy ? 'PDF işleniyor...' : 'Veya tüm PDF\'leri buraya toplu bırakın'}</strong>
+        <div class="small mute" style="margin-top:4px">Türleri otomatik tanınır; kaydetmeden önce her alanı düzenleyebilirsiniz.</div>
       </div>
 
       ${parsedDocs.length > 0 && html`<div class="stack">
