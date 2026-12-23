@@ -571,10 +571,12 @@ function BoardView({ token }) {
 // --- NÖBETÇİ × DERS MATRİSİ (SÜRÜKLE-BIRAK & TEK-TIK TAŞIMA) ---
 function DutyMatrixPanel({ dayData, onMoveAssignment, toast }) {
   const [picked, setPicked] = useState(null); // { period, class_name, subject_code, absent_teacher_id, from_teacher_id }
+  const scrollRef = useRef(null);
   const ppd = dayData.periodsPerDay || dayData.org?.settings?.periodsPerDay || 8;
   const periods = Array.from({ length: ppd }, (_, i) => i + 1);
   const matrix = dayData.dutyMatrix || [];
   const absMatrix = dayData.absentMatrix || [];
+  const nudge = dx => scrollRef.current?.scrollBy({ left: dx, behavior: 'smooth' });
 
   const openByPeriod = useMemo(() => {
     const m = new Map();
@@ -599,13 +601,19 @@ function DutyMatrixPanel({ dayData, onMoveAssignment, toast }) {
       <div>
         <h3 style="margin:0">Nöbetçi × Ders Matrisi</h3>
         <div class="small mute">${picked
-          ? html`<b>${picked.period}. ders ${picked.class_name}</b> seçildi — taşımak için aynı sütundaki yeşil kesikli boş hücreye tıklayın.`
+          ? html`<b>${picked.period}. Ders ${picked.class_name}</b> seçildi — taşımak için aynı sütundaki yeşil kesikli boş hücreye tıklayın.`
           : 'Kırmızı kalın görevleri sürükleyip veya tıklayıp aynı saatteki boş nöbetçiye taşıyabilirsiniz.'}</div>
       </div>
-      ${picked && html`<button type="button" class="sm" onClick=${() => setPicked(null)}>Seçimi Bırak</button>`}
+      <div class="row" style="gap:6px">
+        ${picked && html`<button type="button" class="sm" onClick=${() => setPicked(null)}>Seçimi Bırak</button>`}
+        <div class="scroll-bar-hint">
+          <span>Sağa / sola kaydır</span>
+          <button type="button" class="icon sm" onClick=${() => nudge(-220)} title="Tabloyu sola kaydır" aria-label="Tabloyu sola kaydır">${ic('left', 14)}</button>
+          <button type="button" class="icon sm" onClick=${() => nudge(220)} title="Tabloyu sağa kaydır" aria-label="Tabloyu sağa kaydır">${ic('right', 14)}</button>
+        </div>
+      </div>
     </div>
-    <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
-    <div class="table-wrap">
+    <div class="table-wrap" ref=${scrollRef}>
       <table class="matrix-tbl">
         <thead>
           <tr>
@@ -707,7 +715,7 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
   const dutySubs = showDuty ? (dayData.dutySubstitutions || []) : [];
   const personalMsgs = useMemo(() => buildPersonalMessages(dayData), [dayData]);
   const boardUrl = dayData.org?.board_token ? `${location.origin}${location.pathname}?pano=${encodeURIComponent(dayData.org.board_token)}` : '';
-  const arrow = k => sortKey === k ? (sortDir === 'desc' ? '↓ ' : '↑ ') : '';
+  const arrow = k => sortKey === k ? (sortDir === 'desc' ? '↓' : '↑') : '⇅';
 
   return html`<div class="stack">
     <div class=${'share-card' + (wm ? ' wm-card' : '')}>
@@ -717,9 +725,9 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
         <table class="sc-table">
           <thead>
             <tr>
-              <th><button type="button" onClick=${() => onSort('name')}>${arrow('name')}Görevli İsmi</button></th>
-              <th style="text-align:center;width:58px"><button type="button" onClick=${() => onSort('period')}>${arrow('period')}Ders</button></th>
-              <th style="text-align:center;width:64px"><button type="button" onClick=${() => onSort('class')}>${arrow('class')}Sınıf</button></th>
+              <th><button type="button" onClick=${() => onSort('name')}>Görevli İsmi <span>${arrow('name')}</span></button></th>
+              <th style="text-align:center;width:72px"><button type="button" onClick=${() => onSort('period')}>Ders <span>${arrow('period')}</span></button></th>
+              <th style="text-align:center;width:72px"><button type="button" onClick=${() => onSort('class')}>Sınıf <span>${arrow('class')}</span></button></th>
             </tr>
           </thead>
           <tbody>
@@ -815,9 +823,9 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
               <table class="sc-table">
                 <thead>
                   <tr>
-                    <th><button type="button" onClick=${() => onSort('name')}>${arrow('name')}Görevli İsmi</button></th>
-                    <th style="text-align:center;width:58px"><button type="button" onClick=${() => onSort('period')}>${arrow('period')}Ders</button></th>
-                    <th style="text-align:center;width:64px"><button type="button" onClick=${() => onSort('class')}>${arrow('class')}Sınıf</button></th>
+                    <th><button type="button" onClick=${() => onSort('name')}>Görevli İsmi <span>${arrow('name')}</span></button></th>
+                    <th style="text-align:center;width:72px"><button type="button" onClick=${() => onSort('period')}>Ders <span>${arrow('period')}</span></button></th>
+                    <th style="text-align:center;width:72px"><button type="button" onClick=${() => onSort('class')}>Sınıf <span>${arrow('class')}</span></button></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1111,8 +1119,16 @@ function DailyView({ date, setDate, teachers, periodsPerDay = 8, license, onNeed
   const [sortDir, setSortDir] = useState('asc');
   const [showAddAbs, setShowAddAbs] = useState(false);
   const [editingAbs, setEditingAbs] = useState(null);
+  const [cardOpen, setCardOpen] = useState(false);
   const [view, setView] = useState('list');
   const manualViewRef = useRef(false);
+
+  useEffect(() => {
+    if (!cardOpen) return;
+    const onKey = e => { if (e.key === 'Escape') setCardOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cardOpen]);
 
   const pickView = next => {
     manualViewRef.current = true;
@@ -1290,6 +1306,26 @@ function DailyView({ date, setDate, teachers, periodsPerDay = 8, license, onNeed
   }
 
   const opts = { sortKey, sortDir };
+  const shareCardProps = dayData ? {
+    dayData,
+    watermarked: dayData.license?.watermarked,
+    sortKey,
+    sortDir,
+    onSort: handleSort,
+    onDownload: () => downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad')),
+    onShare: () => downloadOrShareCard(dayData, opts, 'share').catch(e => toast(e.message, 'bad')),
+    onCopyText: async () => {
+      try { await navigator.clipboard.writeText(formatWhatsAppText(dayData, opts)); toast('WhatsApp metni kopyalandı.', 'ok'); }
+      catch { toast('Kopyalanamadı.', 'bad'); }
+    },
+    onPrintSheet: () => printOfficialSheet(dayData),
+    onPrintDuty: () => printDutyRoster(dayData),
+    onPrintSlips: () => printTeacherSlips(dayData),
+    onCopyPersonal: async txt => {
+      try { await navigator.clipboard.writeText(txt); toast('Öğretmen mesajı kopyalandı.', 'ok'); }
+      catch { toast('Kopyalanamadı.', 'bad'); }
+    },
+  } : null;
 
   if (!teachers.length) {
     return html`<div class="stack">
@@ -1342,6 +1378,7 @@ function DailyView({ date, setDate, teachers, periodsPerDay = 8, license, onNeed
         ${dayData?.programVersion && html`<span class="badge ok" title=${`Geçerlilik: ${dayData.programVersion.effective_from}`}>${dayData.programVersion.name}</span>`}
       </div>
       <div class="page-actions">
+        <button type="button" class="btn-card" onClick=${() => setCardOpen(true)}>${ic('share', 15)} Kart${dayData?.activeAssignments?.length > 0 ? html` <span class="badge ok">${dayData.activeAssignments.length}</span>` : ''}</button>
         <button class="accent" onClick=${() => setShowAddAbs(v => !v)}>${ic(showAddAbs ? 'x' : 'plus', 16)} ${showAddAbs ? 'Kapat' : 'Gelmeyen Ekle'}</button>
         <button class="primary" onClick=${runAuto} disabled=${dayData?.weekend}>${ic('sparkles', 16)} Otomatik Eşleştir</button>
         ${dayData?.activeAssignments?.length > 0 && html`<button class="icon ghost" onClick=${resetAuto} title="Kilitli olmayan atamaları sıfırla" aria-label="Atamaları sıfırla">${ic('refresh', 16)}</button>`}
@@ -1366,18 +1403,15 @@ function DailyView({ date, setDate, teachers, periodsPerDay = 8, license, onNeed
 
     ${dayData && html`
       <div class="ws-subbar">
-        <div class="seg-tabs" role="tablist" aria-label="Günlük görünüm">
+        <div class="seg-tabs cols-3" role="tablist" aria-label="Günlük görünüm">
           <button type="button" class=${view === 'list' ? 'on' : ''} onClick=${() => pickView('list')}>
             ${ic('clock', 15)} Görevlendirme${dayData.stats.unassignedCount > 0 ? html` <span class="badge bad">${dayData.stats.unassignedCount}</span>` : ''}
           </button>
           <button type="button" class=${view === 'matrix' ? 'on' : ''} onClick=${() => pickView('matrix')}>
-            ${ic('users', 15)} Nöbetçi Tablosu
+            ${ic('users', 15)} Nöbetçiler
           </button>
           <button type="button" class=${view === 'calendar' ? 'on' : ''} onClick=${() => pickView('calendar')}>
-            ${ic('calendar', 15)} Takvim & İzinler
-          </button>
-          <button type="button" class=${'mob-only-tab' + (view === 'card' ? ' on' : '')} onClick=${() => pickView('card')}>
-            ${ic('share', 15)} Kart${dayData.activeAssignments?.length > 0 ? html` <span class="badge ok">${dayData.activeAssignments.length}</span>` : ''}
+            ${ic('calendar', 15)} Takvim
           </button>
         </div>
         <div class="ws-status">
@@ -1399,19 +1433,16 @@ function DailyView({ date, setDate, teachers, periodsPerDay = 8, license, onNeed
         onGoLicense=${onGoLicense}
         onOpenDate=${d => { setDate(d); manualViewRef.current = false; setView('list'); }}
         toast=${toast}
-      />` : html`
+      />` : view === 'matrix' ? html`<div class="stack">
+        ${!dayData.absences.length && html`<div class="empty-invite">
+          <span>Bugün için gelmeyen öğretmen yok. İzinli varsa hemen ekleyip tek tıkla dağıtabilirsiniz.</span>
+          <button type="button" class="sm accent" onClick=${() => setShowAddAbs(true)}>${ic('plus', 14)} Ekle</button>
+        </div>`}
+        <${DutyMatrixPanel} dayData=${dayData} onMoveAssignment=${setAssignment} toast=${toast} />
+      </div>` : html`
         <div class="split">
-          <div class=${'stack' + (view === 'card' ? ' split-pane-hide' : '')}>
-            ${view === 'matrix' && html`
-              ${!dayData.absences.length && html`<div class="empty-invite">
-                <span>Bugün için gelmeyen öğretmen yok. İzinli varsa hemen ekleyip tek tıkla dağıtabilirsiniz.</span>
-                <button type="button" class="sm accent" onClick=${() => setShowAddAbs(true)}>${ic('plus', 14)} Ekle</button>
-              </div>`}
-              <${DutyMatrixPanel} dayData=${dayData} onMoveAssignment=${setAssignment} toast=${toast} />
-            `}
-
-            ${view === 'list' && html`
-              ${dayData.absences.length > 0 ? html`<div class="card tight">
+          <div class="stack">
+            ${dayData.absences.length > 0 ? html`<div class="card tight">
                 <div class="row between" style="margin-bottom:8px">
                   <h3 style="margin:0">Gelmeyen Öğretmenler (${dayData.absences.length})</h3>
                   <button class="sm" onClick=${() => setShowAddAbs(true)}>${ic('plus', 14)} Ekle</button>
@@ -1594,34 +1625,25 @@ function DailyView({ date, setDate, teachers, periodsPerDay = 8, license, onNeed
                   })}
                 </div>
               </div>`}
-            `}
           </div>
 
-          <div class=${'split-sticky' + (view !== 'card' ? ' split-pane-hide' : '')}>
-            <${ShareCardPreview}
-              dayData=${dayData}
-              watermarked=${dayData.license?.watermarked}
-              sortKey=${sortKey}
-              sortDir=${sortDir}
-              onSort=${handleSort}
-              onDownload=${() => downloadOrShareCard(dayData, opts, 'download').catch(e => toast(e.message, 'bad'))}
-              onShare=${() => downloadOrShareCard(dayData, opts, 'share').catch(e => toast(e.message, 'bad'))}
-              onCopyText=${async () => {
-                try { await navigator.clipboard.writeText(formatWhatsAppText(dayData, opts)); toast('WhatsApp metni kopyalandı.', 'ok'); }
-                catch { toast('Kopyalanamadı.', 'bad'); }
-              }}
-              onPrintSheet=${() => printOfficialSheet(dayData)}
-              onPrintDuty=${() => printDutyRoster(dayData)}
-              onPrintSlips=${() => printTeacherSlips(dayData)}
-              onCopyPersonal=${async txt => {
-                try { await navigator.clipboard.writeText(txt); toast('Öğretmen mesajı kopyalandı.', 'ok'); }
-                catch { toast('Kopyalanamadı.', 'bad'); }
-              }}
-            />
+          <div class="split-sticky">
+            <${ShareCardPreview} ...${shareCardProps} />
           </div>
         </div>
       `}
     `}
+    ${cardOpen && dayData && html`<div class="drawer-backdrop" onClick=${e => { if (e.target === e.currentTarget) setCardOpen(false); }}>
+      <div class="drawer-panel" role="dialog" aria-label="Kart ve Çıktılar">
+        <div class="drawer-head">
+          <h3 style="margin:0">Kart & Çıktılar</h3>
+          <button type="button" class="sm" onClick=${() => setCardOpen(false)}>${ic('x', 14)} Kapat</button>
+        </div>
+        <div class="drawer-body">
+          <${ShareCardPreview} ...${shareCardProps} />
+        </div>
+      </div>
+    </div>`}
     ${editingAbs && html`<${AbsenceEditModal}
       absence=${editingAbs}
       periodsPerDay=${dayData?.org?.settings?.periodsPerDay || periodsPerDay}
