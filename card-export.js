@@ -507,9 +507,13 @@ export function printDutyRoster(dayData) {
   </table>
   <div class="rules"><strong>NÖBETÇİ ÖĞRETMENLERİN GÖREVLERİ:</strong><br>
   1- Nöbet başlama saatinde okulda bulunmak ve günlük vakit çizelgesini uygulamak.<br>
-  2- Öğretmeni gelmeyen sınıfları okul yönetimine bildirmek ve gerekli nezareti sağlamak.<br>
-  3- Koridor, bahçe, bina temizliği ve güvenlik kontrollerini yürütmek.<br>
-  4- Nöbet sonunda okul nöbet defterine önemli olay ve tedbirleri yazmak.</div>
+  2- Öğretmeni gelmeyen sınıfları okul yönetimine bildirmek ve görevlendirildiği derslerde müfredatı işlemek.<br>
+  3- Teneffüs ve öğle aralarında sorumlu olduğu kat/bahçe/giriş alanlarında öğrencilerin güvenliğini sağlamak.<br>
+  4- Koridor, bahçe, tuvalet ve ortak alanların temizlik ile düzen kontrollerini yürütmek.<br>
+  5- Ziyaretçi ve okul giriş-çıkış düzenini takip etmek, şüpheli durumları idareye derhal bildirmek.<br>
+  6- Acil durum, sağlık sorunu veya disiplin olaylarında gerekli ilk müdahale ve yönlendirmeyi yapmak.<br>
+  7- Nöbet görevini devretmeden okuldan ayrılmamak ve önemli aksaklıkları nöbetçi idareciye iletmek.<br>
+  8- Nöbet sonunda okul nöbet defterine günün önemli olay, tedbir ve gözlemlerini yazıp imzalamak.</div>
   <div class="sign"><div>${esc(dInfo.full.split(' ')[0])}<br><strong>${esc(org.principal || 'Okul Müdürü')}</strong><br>Okul Müdürü</div></div>
   </body></html>`;
   openPrintDoc(html);
@@ -651,4 +655,78 @@ export function exportMonthlyXlsx(reportData) {
   XLSX.utils.book_append_sheet(wb, ws2, 'Gunluk Detay');
 
   XLSX.writeFile(wb, `dersnobet-rapor-${reportData.from}-${reportData.to}.xlsx`);
+}
+
+// A4 Resmi Aylık Gelmeyen Öğretmen / Ek Ders Kesinti Puantajı
+export function printAbsenceLedger(reportData) {
+  const wm = isWatermarked(reportData);
+  const org = reportData.org || {};
+  const ledger = reportData.absenceLedger || [];
+  const totalMissed = ledger.reduce((s, r) => s + (+r.missedLessons || 0), 0);
+
+  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Gelmeyen Puantajı - ${esc(reportData.from)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 9.5pt; }
+    .head { text-align: center; line-height: 1.35; margin-bottom: 10px; font-weight: bold; }
+    .meta { display: flex; justify-content: space-between; margin: 8px 0 10px; font-size: 9.5pt; border-bottom: 1px solid #333; padding-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+    th, td { border: 1px solid #222; padding: 5px 6px; text-align: left; }
+    th { background: #efefef; font-size: 8.5pt; }
+    td.num { text-align: center; font-family: monospace; }
+    .sign { margin-top: 22px; display: flex; justify-content: flex-end; }
+    .sign > div { text-align: center; min-width: 220px; }
+    ${wm ? PRINT_WM_CSS : ''}
+  </style></head><body class="${wm ? 'wm' : ''}">
+  ${wm ? PRINT_WM_HTML : ''}
+  <div class="head">T.C.<br>${esc(org.district || '')}<br>${esc(org.name || '')}<br>AYLIK GELMEYEN ÖĞRETMEN VE EK DERS KESİNTİ PUANTAJI</div>
+  <div class="meta">
+    <span><strong>Dönem:</strong> ${esc(reportData.from)} — ${esc(reportData.to)}</span>
+    <span><strong>Toplam Kayıt:</strong> ${ledger.length} gün · <strong>Toplam Girilmeyen Ders:</strong> ${totalMissed}</span>
+  </div>
+  <table>
+    <thead><tr>
+      <th style="width:32px">S.No</th><th>Öğretmen Adı</th><th>Branş</th><th style="width:82px">Tarih</th><th>Sebep</th><th style="width:86px">Saat</th><th style="width:70px;text-align:center">Ders</th>
+    </tr></thead>
+    <tbody>
+      ${ledger.length ? ledger.map((r, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td><strong>${esc(r.name)}</strong></td>
+        <td>${esc(r.branch || '—')}</td>
+        <td class="num">${esc(r.date)}</td>
+        <td>${esc(r.reason)}</td>
+        <td>${esc(r.periodsLabel)}</td>
+        <td class="num"><strong>${r.missedLessons}</strong></td>
+      </tr>`).join('') : '<tr><td colspan="7" style="text-align:center">Bu dönemde devamsızlık kaydı bulunmuyor.</td></tr>'}
+      ${ledger.length ? `<tr><td colspan="6" style="text-align:right"><strong>GENEL TOPLAM GİRİLMEYEN DERS</strong></td><td class="num"><strong>${totalMissed}</strong></td></tr>` : ''}
+    </tbody>
+  </table>
+  <div class="sign"><div><strong>${esc(org.principal || 'Okul Müdürü')}</strong><br>Okul Müdürü</div></div>
+  </body></html>`;
+  openPrintDoc(html);
+}
+
+// Tek öğretmen aylık görevlendirme Excel dosyası (.xlsx)
+export function exportTeacherXlsx(reportData, teacherId) {
+  const XLSX = globalThis.XLSX;
+  if (!XLSX) return alert('Excel kütüphanesi yüklenemedi.');
+  const wm = isWatermarked(reportData);
+  const t = (reportData.summary || []).find(r => +r.teacher_id === +teacherId);
+  const rows = (reportData.assignments || [])
+    .filter(a => +a.assigned_teacher_id === +teacherId)
+    .map(a => ({
+      'Tarih': a.date,
+      'Ders Saati': a.period,
+      'Sınıf': a.class_name,
+      'Ders Kodu': a.subject_code,
+      'Görev Türü': a.assigned_role === 'nobetci' ? 'Nöbetçi' : 'Boş Saat',
+      'Nitelik': a.paid === 0 ? 'Gözetim' : 'Ek Ders',
+      'Gelmeyen Öğretmen': a.absent_name,
+    }));
+  if (wm) rows.unshift({ 'Tarih': '⚠️ DENEME SÜRÜMÜ — Lisanssız çıktı (DersNöbet)' });
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Bilgi': 'Bu dönemde görevlendirme bulunmuyor.' }]);
+  XLSX.utils.book_append_sheet(wb, ws, 'Gorev Gecmisi');
+  const slug = String(t?.name || teacherId).toLowerCase().replace(/[^a-z0-9çğıöşü]+/gi, '-').replace(/^-|-$/g, '');
+  XLSX.writeFile(wb, `dersnobet-${slug || 'ogretmen'}-${reportData.from}.xlsx`);
 }

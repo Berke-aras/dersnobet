@@ -26,7 +26,9 @@ import {
   printDutyRoster,
   printTeacherSlips,
   printMonthlyReport,
+  printAbsenceLedger,
   exportMonthlyXlsx,
+  exportTeacherXlsx,
 } from './card-export.js';
 
 const tl = n => Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' TL';
@@ -505,6 +507,7 @@ function BoardView({ token }) {
   const absent = data.absentTeachers || [];
   const dutySubs = data.dutySubstitutions || [];
   const roster = data.dayDutyRoster || [];
+  const announcements = data.announcements || [];
 
   return html`<div class="board-wrap">
     ${data.watermarked && html`<div class="board-wm">DENEME SÜRÜMÜ — Lisanssız Önizleme</div>`}
@@ -520,6 +523,10 @@ function BoardView({ token }) {
         <button type="button" class="sm" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.25)" onClick=${toggleFull} title="Tam Ekran">${ic('maximize', 16)}</button>
       </div>
     </div>
+
+    ${announcements.length > 0 && html`<div class="board-news">
+      ${announcements.map(a => html`<div key=${a.id}>📢 ${a.title}</div>`)}
+    </div>`}
 
     <div class="board-grid">
       <div class="board-card">
@@ -561,8 +568,124 @@ function BoardView({ token }) {
   </div>`;
 }
 
+// --- NÖBETÇİ × DERS MATRİSİ (SÜRÜKLE-BIRAK & TEK-TIK TAŞIMA) ---
+function DutyMatrixPanel({ dayData, onMoveAssignment, toast }) {
+  const [picked, setPicked] = useState(null); // { period, class_name, subject_code, absent_teacher_id, from_teacher_id }
+  const ppd = dayData.periodsPerDay || dayData.org?.settings?.periodsPerDay || 8;
+  const periods = Array.from({ length: ppd }, (_, i) => i + 1);
+  const matrix = dayData.dutyMatrix || [];
+  const absMatrix = dayData.absentMatrix || [];
+
+  const openByPeriod = useMemo(() => {
+    const m = new Map();
+    for (const l of dayData.lessons || []) {
+      const hasAsg = l.assignment && (l.assignment.status === 'merged' || l.assignment.assigned_teacher_id);
+      if (!l.coveredByCoTeacher && !hasAsg) {
+        if (!m.has(+l.period)) m.set(+l.period, []);
+        m.get(+l.period).push(l);
+      }
+    }
+    return m;
+  }, [dayData.lessons]);
+
+  const handleAssignToTeacher = async (task, targetTid) => {
+    if (!task || !targetTid || +task.from_teacher_id === +targetTid) { setPicked(null); return; }
+    await onMoveAssignment(task, String(targetTid));
+    setPicked(null);
+  };
+
+  return html`<div class="card tight stack">
+    <div class="row between">
+      <div>
+        <h3 style="margin:0">Nöbetçi × Ders Matrisi</h3>
+        <div class="small mute">${picked
+          ? html`<b>${picked.period}. ders ${picked.class_name}</b> seçildi — taşımak için aynı sütundaki yeşil kesikli boş hücreye tıklayın.`
+          : 'Kırmızı kalın görevleri sürükleyip veya tıklayıp aynı saatteki boş nöbetçiye taşıyabilirsiniz.'}</div>
+      </div>
+      ${picked && html`<button type="button" class="sm" onClick=${() => setPicked(null)}>Seçimi Bırak</button>`}
+    </div>
+    <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
+    <div class="table-wrap">
+      <table class="matrix-tbl">
+        <thead>
+          <tr>
+            <th class="sticky-col">Nöbetçi</th>
+            <th>Konum</th>
+            ${periods.map(p => html`<th key=${p}>${p}. Ders</th>`)}
+          </tr>
+        </thead>
+        <tbody>
+          ${matrix.length ? matrix.map(row => html`<tr key=${row.teacher_id}>
+            <td class="sticky-col">
+              <b style=${row.absent ? 'text-decoration:line-through;opacity:.55' : ''}>${row.name}</b>
+              ${row.isSubstitute && html` <span class="badge ok">Yedek</span>`}
+              ${row.absent && html` <span class="badge bad">İzinli</span>`}
+            </td>
+            <td class="small mute">${row.location || '—'}</td>
+            ${periods.map(p => {
+              const own = row.ownSlots[p];
+              const asg = row.assignedSlots[p];
+              if (row.absent) return html`<td key=${p} class="mx-cell mx-abs-off">—</td>`;
+              if (own) {
+                return html`<td key=${p} class="mx-cell"><span class="mx-own" title="Kendi dersi (kilitli)">${ic('lock', 11)}${own.class_name}</span></td>`;
+              }
+              if (asg) {
+                const isPicked = picked && picked.period === p && picked.class_name === asg.class_name && picked.absent_teacher_id === asg.absent_teacher_id;
+                const task = { period: p, class_name: asg.class_name, subject_code: asg.subject_code, absent_teacher_id: asg.absent_teacher_id, from_teacher_id: row.teacher_id };
+                return html`<td key=${p} class="mx-cell">
+                  <button
+                    type="button"
+                    draggable="true"
+                    class=${'mx-asg' + (isPicked ? ' picked' : '')}
+                    title=${`${asg.class_name} (${asg.absent_teacher_name} yerine) — sürükle veya tıkla taşı`}
+                    onDragStart=${e => { setPicked(task); e.dataTransfer?.setData('text/plain', '1'); }}
+                    onClick=${() => setPicked(isPicked ? null : task)}
+                  >${asg.class_name}</button>
+                </td>`;
+              }
+              const canDrop = picked && picked.period === p && picked.from_teacher_id !== row.teacher_id;
+              const openNeeds = openByPeriod.get(p) || [];
+              return html`<td
+                key=${p}
+                class=${'mx-cell mx-free' + (canDrop ? ' drop-ok' : (openNeeds.length ? ' open-need' : ''))}
+                onDragOver=${e => { if (canDrop) e.preventDefault(); }}
+                onDrop=${e => { e.preventDefault(); if (canDrop) handleAssignToTeacher(picked, row.teacher_id); }}
+                onClick=${() => {
+                  if (canDrop) handleAssignToTeacher(picked, row.teacher_id);
+                  else if (openNeeds.length) {
+                    const nl = openNeeds[0];
+                    handleAssignToTeacher({ period: nl.period, class_name: nl.class_name, subject_code: nl.subject_code, absent_teacher_id: nl.absent_teacher_id, from_teacher_id: 0 }, row.teacher_id);
+                    toast?.(`${nl.class_name} (${p}. ders) → ${row.name} olarak atandı.`, 'ok');
+                  }
+                }}
+              >${canDrop ? html`<small class="ok">Buraya Bırak</small>` : (openNeeds.length ? html`<small>+ ${openNeeds[0].class_name}</small>` : '')}</td>`;
+            })}
+          </tr>`) : html`<tr><td colspan=${ppd + 2} class="mute" style="padding:14px">Bu gün için nöbetçi kaydı bulunmuyor.</td></tr>`}
+          ${absMatrix.length > 0 && html`
+            <tr class="mx-abs-band"><td colspan=${ppd + 2}>GELMEYENLER</td></tr>
+            ${absMatrix.map(ab => html`<tr key=${'ab' + ab.teacher_id}>
+              <td class="sticky-col"><b>${ab.name}</b></td>
+              <td class="small mute">${ab.reason}</td>
+              ${periods.map(p => {
+                const l = ab.lessons[p];
+                if (!l) return html`<td key=${p} class="mx-cell mx-abs-off">—</td>`;
+                const ok = l.status === 'assigned' || l.status === 'merged' || l.status === 'co_teacher';
+                return html`<td key=${p} class=${'mx-cell ' + (ok ? 'mx-abs-ok' : 'mx-abs-bad')} title=${l.assigned_teacher_name || 'Açıkta'}>
+                  <div><b>${l.class_name}</b></div>
+                  <div class="small">${l.assigned_teacher_name ? l.assigned_teacher_name.split(' ')[0] : (l.status === 'merged' ? 'Birleşti' : (l.status === 'co_teacher' ? 'Ortak' : 'Açıkta'))}</div>
+                </td>`;
+              })}
+            </tr>`)}
+          `}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
 // --- LIVE CARD PREVIEW ---
 function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDownload, onShare, onCopyText, onPrintSheet, onPrintDuty, onPrintSlips, onCopyPersonal }) {
+  const [cleanOpen, setCleanOpen] = useState(false);
   const wm = Boolean(watermarked ?? dayData.license?.watermarked);
   const color = dayData.org?.settings?.cardColor || '#1b7f4b';
   const showDuty = dayData.org?.settings?.showDutyChangesOnCard ?? true;
@@ -629,8 +752,50 @@ function ShareCardPreview({ dayData, watermarked, sortKey, sortDir, onSort, onDo
       </div>
       <div class="row">
         <button class="grow" style="justify-content:center" onClick=${onPrintSlips}>${ic('file', 16)} A4 Tebliğ Fişleri</button>
+        <button class="grow" style="justify-content:center" onClick=${() => setCleanOpen(true)}>${ic('maximize', 16)} Temiz Kart</button>
         ${boardUrl && html`<a class="btn" href=${boardUrl} target="_blank" rel="noopener">${ic('tv', 16)} Pano</a>`}
       </div>
+      ${cleanOpen && html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) setCleanOpen(false); }}>
+        <div class="card modal stack" style="max-width:460px;padding:14px">
+          <div class=${'share-card' + (wm ? ' wm-card' : '')}>
+            ${wm && html`<div class="wm-overlay"><span>DENEME SÜRÜMÜ</span></div>`}
+            <div class="sc-banner" style=${{ background: color }}>${formatDateTr(dayData.date).card} Günü Görevlendirilenler</div>
+            <div class="sc-inner">
+              <table class="sc-table">
+                <thead>
+                  <tr>
+                    <th><button type="button" onClick=${() => onSort('name')}>${arrow('name')}Görevli İsmi</button></th>
+                    <th style="text-align:center;width:58px"><button type="button" onClick=${() => onSort('period')}>${arrow('period')}Ders</button></th>
+                    <th style="text-align:center;width:64px"><button type="button" onClick=${() => onSort('class')}>${arrow('class')}Sınıf</button></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.length ? rows.map(r => html`<tr key=${`c-${r.period}-${r.class_name}-${r.absent_teacher_id}`}>
+                    <td>${r.assigned_teacher_name}</td>
+                    <td style="text-align:center">${r.period}</td>
+                    <td style="text-align:center">${r.class_name}</td>
+                  </tr>`) : html`<tr><td colspan="3" style="text-align:center;color:#6b7280;padding:12px">Henüz görevlendirme yok.</td></tr>`}
+                </tbody>
+              </table>
+              ${dutySubs.length > 0 && html`<div class="sc-band duty">NÖBET DEĞİŞİKLİKLERİ</div>
+                ${dutySubs.map(d => html`<div class="sc-abs" key=${`c-${d.location}-${d.absent_teacher_id}`}><span><b>${d.location}</b></span><span>${d.substitute_teacher_name}</span></div>`)}`}
+              <div class="sc-band" style=${{ background: color }}>GELEMEYENLER</div>
+              ${absent.length ? absent.map(a => html`<div class="sc-abs" key=${`c-${a.teacher_id}`}>
+                <span>${a.name}${(!a.fullDay && showPeriods) ? html` <small style="color:#6b7280">(${formatPeriodsRange(a.periods)})</small>` : ''}</span>
+                <span style="color:#374151;text-align:right">${a.reason}</span>
+              </div>`) : html`<div class="small" style="text-align:center;color:#6b7280;padding:8px">Gelemeyen öğretmen yok.</div>`}
+            </div>
+            <div class="sc-foot">${dayData.org?.name || ''}${wm ? ' — DENEME SÜRÜMÜ' : ''}</div>
+          </div>
+          <div class="row between">
+            <div class="row">
+              <button type="button" class="primary" onClick=${onDownload}>${ic('download', 15)} PNG İndir</button>
+              ${navigator.canShare && html`<button type="button" onClick=${onShare}>${ic('share', 15)} Paylaş</button>`}
+            </div>
+            <button type="button" onClick=${() => setCleanOpen(false)}>Kapat</button>
+          </div>
+        </div>
+      </div>`}
       ${personalMsgs.length > 0 && html`<details>
         <summary class="small" style="cursor:pointer;font-weight:700">Kişiye Özel WhatsApp Gönder (${personalMsgs.length})</summary>
         <div class="personal-list">
@@ -900,6 +1065,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
   const [showAddAbs, setShowAddAbs] = useState(false);
   const [editingAbs, setEditingAbs] = useState(null);
   const [mobPane, setMobPane] = useState('list');
+  const [deskView, setDeskView] = useState('list');
 
   const syncDay = d => {
     setDayData(d);
@@ -1190,12 +1356,25 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
       </div>
 
       <div class="mob-seg" role="tablist">
-        <button type="button" class=${mobPane === 'list' ? 'on' : ''} onClick=${() => setMobPane('list')}>${ic('clock', 15)} Görevlendirme (${dayData.lessons.length})</button>
-        <button type="button" class=${mobPane === 'card' ? 'on' : ''} onClick=${() => setMobPane('card')}>${ic('share', 15)} Kart & Çıktılar${dayData.activeAssignments?.length > 0 ? html` <span class="badge ok">Hazır</span>` : ''}</button>
+        <button type="button" class=${mobPane === 'list' ? 'on' : ''} onClick=${() => setMobPane('list')}>${ic('clock', 15)} Liste (${dayData.lessons.length})</button>
+        <button type="button" class=${mobPane === 'matrix' ? 'on' : ''} onClick=${() => setMobPane('matrix')}>${ic('users', 15)} Matris</button>
+        <button type="button" class=${mobPane === 'card' ? 'on' : ''} onClick=${() => setMobPane('card')}>${ic('share', 15)} Kart${dayData.activeAssignments?.length > 0 ? html` <span class="badge ok">Hazır</span>` : ''}</button>
       </div>
 
       <div class="split">
-        <div class=${'stack' + (mobPane !== 'list' ? ' split-pane-hide' : '')}>
+        <div class=${'stack' + (mobPane === 'card' ? ' split-pane-hide' : '')}>
+          <div class="row between desk-only" style="display:flex">
+            <div class="row" style="gap:6px">
+              <button type="button" class=${'sm ' + (deskView === 'list' ? 'dark' : '')} onClick=${() => setDeskView('list')}>${ic('clock', 14)} Ders Listesi</button>
+              <button type="button" class=${'sm ' + (deskView === 'matrix' ? 'dark' : '')} onClick=${() => setDeskView('matrix')}>${ic('users', 14)} Nöbetçi Matrisi (Sürükle-Taşı)</button>
+            </div>
+          </div>
+
+          ${(deskView === 'matrix' || mobPane === 'matrix') && html`<div class=${mobPane === 'matrix' ? '' : 'desk-only'}>
+            <${DutyMatrixPanel} dayData=${dayData} onMoveAssignment=${setAssignment} toast=${toast} />
+          </div>`}
+
+          <div class=${'stack' + (deskView === 'matrix' && mobPane !== 'list' ? ' desk-only' : '') + (mobPane === 'matrix' ? ' split-pane-hide' : '')} style=${deskView === 'matrix' && mobPane !== 'list' ? 'display:none' : ''}>
           <div class="card tight">
             <div class="row between" style="margin-bottom:8px">
               <h3 style="margin:0">Gelmeyen Öğretmenler (${dayData.absences.length})</h3>
@@ -1383,6 +1562,7 @@ function DailyView({ date, setDate, teachers, onNeedSchoolData, onGoImport, onGo
               })}
             </div>
           </div>`}
+          </div>
         </div>
 
         <div class=${'split-sticky' + (mobPane !== 'card' ? ' split-pane-hide' : '')}>
@@ -1621,7 +1801,34 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
   const [dutyModal, setDutyModal] = useState(null);
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [versions, setVersions] = useState([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [sugMin, setSugMin] = useState(1);
+  const [sugMax, setSugMax] = useState(5);
+  const [sugRes, setSugRes] = useState(null);
   const fileRef = useRef(null);
+
+  async function rotateDuties(direction = 1) {
+    if (!confirm('Tüm nöbetçi öğretmenlerin nöbet yerleri bir sonraki konuma kaydırılacak (4 haftalık rotasyon). Devam edilsin mi?')) return;
+    try {
+      const r = await api('/api/duties/rotate', { method: 'POST', body: { direction } });
+      await reloadSchoolData();
+      await loadVersions();
+      toast(`${r.rotatedCount} nöbet kaydı 1 konum kaydırıldı.`, 'ok');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+
+  async function runSuggest(apply = false) {
+    try {
+      const r = await api('/api/duties/suggest', { method: 'POST', body: { minFree: +sugMin, maxFree: +sugMax, apply } });
+      setSugRes(r);
+      if (apply) {
+        await reloadSchoolData();
+        await loadVersions();
+        setSuggestOpen(false);
+        toast(`Önerilen ${r.duties.length} nöbet çizelgeye uygulandı.`, 'ok');
+      }
+    } catch (err) { toast(err.message, 'bad'); }
+  }
 
   const loadVersions = () => api('/api/program-versions').then(r => setVersions(r.versions || [])).catch(() => {});
   useEffect(() => { loadVersions(); }, []);
@@ -1981,7 +2188,13 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
     </div>`}
 
     ${sub === 'duties' && html`<div class="card stack">
-      <div class="small mute">Bir hücreye tıklayarak o gün/yerdeki nöbetçi öğretmenleri güncelleyebilirsiniz.</div>
+      <div class="row between">
+        <div class="small mute">Bir hücreye tıklayarak o gün/yerdeki nöbetçi öğretmenleri güncelleyebilirsiniz.</div>
+        <div class="row" style="gap:6px">
+          <button type="button" class="sm" onClick=${() => rotateDuties(1)}>${ic('refresh', 14)} Konumları 1 Kaydır</button>
+          <button type="button" class="sm primary" onClick=${() => { setSuggestOpen(true); setSugRes(null); }}>${ic('sparkles', 14)} Nöbet Günü Öner</button>
+        </div>
+      </div>
       <div class="mob-scroll-hint">← Tabloyu yana kaydırabilirsiniz →</div>
       <div class="table-wrap">
         <table class="grid-schedule">
@@ -2068,6 +2281,30 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
         toast('Nöbet hücresi güncellendi.', 'ok');
       }}
     />`}
+    ${suggestOpen && html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) setSuggestOpen(false); }}>
+      <div class="card modal stack">
+        <div class="row between">
+          <h3 style="margin:0">Nöbet Günü Öneri Sistemi</h3>
+          <button type="button" class="sm" onClick=${() => setSuggestOpen(false)}>Kapat</button>
+        </div>
+        <div class="small mute">Öğretmenlerin boş günlerine nöbet düşürmeden, belirtilen boş ders aralığına uyan günlerde dengeli nöbet önerir.</div>
+        <div class="fields">
+          <label>En Az Boş Ders<input type="number" min="0" max="8" value=${sugMin} onInput=${e => setSugMin(e.target.value)} /></label>
+          <label>En Fazla Boş Ders<input type="number" min="1" max="10" value=${sugMax} onInput=${e => setSugMax(e.target.value)} /></label>
+        </div>
+        <div class="row end">
+          <button type="button" onClick=${() => runSuggest(false)}>${ic('sparkles', 14)} Önizle</button>
+          ${sugRes && html`<button type="button" class="primary" onClick=${() => confirm('Mevcut nöbet çizelgesi önerilen çizelgeyle değiştirilsin mi?') && runSuggest(true)}>Çizelgeye Uygula (${sugRes.duties.length})</button>`}
+        </div>
+        ${sugRes?.warnings?.length > 0 && html`<div class="notice warn small">${sugRes.warnings.slice(0, 6).map((w, i) => html`<div key=${i}>• ${w}</div>`)}</div>`}
+        ${sugRes?.duties?.length > 0 && html`<div class="table-wrap" style="max-height:280px">
+          <table>
+            <thead><tr><th>Gün</th><th>Konum</th><th>Öğretmen</th><th>Ders / Boş</th></tr></thead>
+            <tbody>${sugRes.duties.map((d, i) => html`<tr key=${i}><td><b>${DAY_NAMES[d.day]}</b></td><td>${d.location}</td><td>${d.teacher_name}</td><td class="mono small">${d.lessonCount} / ${d.freePeriods}</td></tr>`)}</tbody>
+          </table>
+        </div>`}
+      </div>
+    </div>`}
   </div>`;
 }
 
@@ -2075,6 +2312,8 @@ function ImportView({ schoolData, reloadSchoolData, onGoDaily, toast }) {
 function ReportsView({ toast }) {
   const [ym, setYm] = useState(todayIso().slice(0, 7));
   const [data, setData] = useState(null);
+  const [rTab, setRTab] = useState('summary');
+  const [detailTeacher, setDetailTeacher] = useState(null);
 
   async function load(targetYm = ym) {
     try {
@@ -2110,11 +2349,17 @@ function ReportsView({ toast }) {
         <div class="stat"><b>${data.totals.totalAbsenceRecords}</b><span>İzin Kaydı</span></div>
       </div>
 
-      <div class="card tight">
+      <div class="tabs-sub" style="margin-bottom:0">
+        <button class=${rTab === 'summary' ? 'on' : ''} onClick=${() => setRTab('summary')}>Öğretmen Özeti (${data.summary.length})</button>
+        <button class=${rTab === 'ledger' ? 'on' : ''} onClick=${() => setRTab('ledger')}>Gelmeyen Puantajı (${(data.absenceLedger || []).length})</button>
+        <button class=${rTab === 'daily' ? 'on' : ''} onClick=${() => setRTab('daily')}>Günlük Döküm (${data.assignments.length})</button>
+      </div>
+
+      ${rTab === 'summary' && html`<div class="card tight">
         <h3 style="margin-bottom:8px">Öğretmen Bazlı Adalet & Ek Ders Özeti</h3>
         <div class="table-wrap desk-only">
           <table>
-            <thead><tr><th>Öğretmen</th><th>Branş</th><th>Doldurulan Ders</th><th>Ek Ders / Gözetim</th><th>Dağılım</th><th>Nöbetçi / Boş</th><th>Yedek Nöbet</th><th>İzin (Gün / Ders)</th></tr></thead>
+            <thead><tr><th>Öğretmen</th><th>Branş</th><th>Doldurulan</th><th>Ek Ders / Gözetim</th><th>Dağılım</th><th>Nöbetçi / Boş</th><th>Yedek</th><th>İzin</th><th></th></tr></thead>
             <tbody>
               ${data.summary.map(r => html`<tr key=${r.teacher_id}>
                 <td><b>${r.name}</b></td>
@@ -2124,7 +2369,8 @@ function ReportsView({ toast }) {
                 <td><div class="bar-track"><div class="bar-fill" style=${{ width: `${(r.assignedTotal / maxLoad) * 100}%` }}></div></div></td>
                 <td class="mono small">${r.assignedAsDuty} / ${r.assignedAsFree}</td>
                 <td class="mono">${r.dutySubCount}</td>
-                <td class="mono small">${r.absentDays} gün / ${r.absentLessons} ders</td>
+                <td class="mono small">${r.absentDays}g/${r.absentLessons}d</td>
+                <td><button type="button" class="sm" onClick=${() => setDetailTeacher(r)}>Detay</button></td>
               </tr>`)}
             </tbody>
           </table>
@@ -2137,13 +2383,41 @@ function ReportsView({ toast }) {
             </div>
             <div class="bar-track"><div class="bar-fill" style=${{ width: `${(r.assignedTotal / maxLoad) * 100}%` }}></div></div>
             <div class="small mono mute">Ek Ders: ${r.assignedPaid ?? r.assignedTotal} · Gözetim: ${r.assignedSupervision ?? 0}</div>
-            <div class="small mono mute">Nöbetçi: ${r.assignedAsDuty} · Boş: ${r.assignedAsFree} · Yedek Nöbet: ${r.dutySubCount}</div>
-            <div class="small mono mute">İzin: ${r.absentDays} gün / ${r.absentLessons} ders</div>
+            <div class="small mono mute">Nöbetçi: ${r.assignedAsDuty} · Boş: ${r.assignedAsFree} · Yedek: ${r.dutySubCount} · İzin: ${r.absentDays}g/${r.absentLessons}d</div>
+            <div><button type="button" class="sm" onClick=${() => setDetailTeacher(r)}>Görev Detayı & Excel</button></div>
           </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Bu ay özet verisi yok.</div>`}
         </div>
-      </div>
+      </div>`}
 
-      <div class="card tight">
+      ${rTab === 'ledger' && html`<div class="card tight stack">
+        <div class="row between">
+          <h3 style="margin:0">Gelmeyen Öğretmen & Ek Ders Kesinti Puantajı</h3>
+          <button type="button" class="sm primary" onClick=${() => printAbsenceLedger(data)}>${ic('printer', 14)} A4 Puantaj Yazdır</button>
+        </div>
+        <div class="table-wrap desk-only">
+          <table>
+            <thead><tr><th>Tarih</th><th>Öğretmen</th><th>Branş</th><th>Sebep</th><th>Saat</th><th>Girilmeyen Ders</th></tr></thead>
+            <tbody>
+              ${(data.absenceLedger || []).length ? data.absenceLedger.map((r, i) => html`<tr key=${i}>
+                <td class="mono">${r.date}</td>
+                <td><b>${r.name}</b></td>
+                <td class="small mute">${r.branch || '—'}</td>
+                <td><span class="badge">${r.reason}</span></td>
+                <td class="small">${r.periodsLabel}</td>
+                <td class="mono"><b>${r.missedLessons}</b></td>
+              </tr>`) : html`<tr><td colspan="6" class="mute" style="text-align:center;padding:14px">Bu ay devamsızlık kaydı yok.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div class="mob-only">
+          ${(data.absenceLedger || []).length ? data.absenceLedger.map((r, i) => html`<div key=${i} class="lesson-card">
+            <div class="row between"><b>${r.name}</b><span class="badge">${r.missedLessons} ders</span></div>
+            <div class="small mono mute">${r.date} · ${r.reason} · ${r.periodsLabel}</div>
+          </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Bu ay devamsızlık kaydı yok.</div>`}
+        </div>
+      </div>`}
+
+      ${rTab === 'daily' && html`<div class="card tight">
         <h3 style="margin-bottom:8px">Günlük Görevlendirme Dökümü (${data.assignments.length})</h3>
         <div class="table-wrap desk-only">
           <table>
@@ -2170,7 +2444,36 @@ function ReportsView({ toast }) {
             <div class="small mute">Gelmeyen: ${a.absent_name}</div>
           </div>`) : html`<div class="small mute" style="text-align:center;padding:12px">Bu ay kayıtlı görevlendirme yok.</div>`}
         </div>
-      </div>
+      </div>`}
+
+      ${detailTeacher && html`<div class="modal-backdrop" onClick=${e => { if (e.target === e.currentTarget) setDetailTeacher(null); }}>
+        <div class="card modal stack">
+          <div class="row between">
+            <div>
+              <h3 style="margin:0">${detailTeacher.name} — Görev Geçmişi</h3>
+              <div class="small mute">${ym} · Toplam ${detailTeacher.assignedTotal} ders (Ek Ders: ${detailTeacher.assignedPaid ?? detailTeacher.assignedTotal} · Gözetim: ${detailTeacher.assignedSupervision ?? 0})</div>
+            </div>
+            <button type="button" class="sm" onClick=${() => setDetailTeacher(null)}>Kapat</button>
+          </div>
+          <div class="table-wrap" style="max-height:300px">
+            <table>
+              <thead><tr><th>Tarih</th><th>Ders</th><th>Sınıf</th><th>Nitelik</th><th>Gelmeyen</th></tr></thead>
+              <tbody>
+                ${data.assignments.filter(a => +a.assigned_teacher_id === +detailTeacher.teacher_id).length
+                  ? data.assignments.filter(a => +a.assigned_teacher_id === +detailTeacher.teacher_id).map(a => html`<tr key=${a.id}>
+                      <td class="mono">${a.date}</td><td class="mono">${a.period}.</td><td><b>${a.class_name}</b></td>
+                      <td>${a.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td><td class="small mute">${a.absent_name}</td>
+                    </tr>`)
+                  : html`<tr><td colspan="5" class="mute" style="text-align:center;padding:12px">Bu ay görevlendirme yok.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          <div class="row end">
+            <button type="button" class="primary" onClick=${() => exportTeacherXlsx(data, detailTeacher.teacher_id)}>${ic('download', 15)} Excel İndir</button>
+            <button type="button" onClick=${() => setDetailTeacher(null)}>Kapat</button>
+          </div>
+        </div>
+      </div>`}
     `}
   </div>`;
 }
@@ -2205,12 +2508,33 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
   const [boardToken, setBoardToken] = useState(org.board_token || '');
   const [orgUsers, setOrgUsers] = useState([]);
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'staff' });
+  const [anns, setAnns] = useState([]);
+  const [newAnn, setNewAnn] = useState({ title: '', start_date: todayIso(), end_date: todayIso() });
   const restoreRef = useRef(null);
 
   useEffect(() => { setBoardToken(org.board_token || ''); }, [org.board_token]);
   useEffect(() => {
     api('/api/org/users').then(r => setOrgUsers(r.users || [])).catch(() => {});
+    api('/api/announcements').then(r => setAnns(r.announcements || [])).catch(() => {});
   }, []);
+
+  async function addAnnouncement(e) {
+    e.preventDefault();
+    try {
+      const r = await api('/api/announcements', { method: 'POST', body: newAnn });
+      setAnns(prev => [r.announcement, ...prev]);
+      setNewAnn({ title: '', start_date: todayIso(), end_date: todayIso() });
+      toast('Pano duyurusu eklendi.', 'ok');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+
+  async function delAnnouncement(id) {
+    try {
+      await api(`/api/announcements/${id}`, { method: 'DELETE' });
+      setAnns(prev => prev.filter(x => x.id !== id));
+      toast('Duyuru silindi.');
+    } catch (err) { toast(err.message, 'bad'); }
+  }
 
   const canManageUsers = user.role === 'admin' || user.super === 1;
   const boardUrl = boardToken ? `${location.origin}${location.pathname}?pano=${encodeURIComponent(boardToken)}` : '';
@@ -2331,6 +2655,7 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
           </select>
         </label>
         <label>Günlük Üst Sınır (ders)<input type="number" min="1" max="12" value=${form.settings.maxDailyAssignments} onInput=${e => setS('maxDailyAssignments', +e.target.value)} /></label>
+        <label>Branş Adalet Sınırı (0=sınırsız)<input type="number" min="0" max="10" value=${form.settings.branchMaxDiff ?? 2} onInput=${e => setS('branchMaxDiff', +e.target.value)} /></label>
         <label>Günlük Ders Saati (6–12)
           <input type="number" min="6" max="12" value=${form.settings.periodsPerDay} onInput=${e => {
             const c = Math.max(6, Math.min(12, +e.target.value || 8));
@@ -2413,6 +2738,24 @@ function SettingsView({ org, user, onOrgUpdated, toast }) {
           <button type="button" class="danger" onClick=${() => confirm('Dijital pano bağlantısı kapatılsın mı?') && boardAction('disable')}>Kapat</button>
         </div>
       </div>` : html`<div><button type="button" class="primary" onClick=${() => boardAction('enable')}>${ic('tv', 15)} Pano Linkini Etkinleştir</button></div>`}
+      <div class="stack" style="border-top:1px solid var(--line);padding-top:12px">
+        <div class="small" style="font-weight:700">Dijital Pano Duyuruları</div>
+        <form class="stack" onSubmit=${addAnnouncement}>
+          <div class="fields">
+            <label>Duyuru Metni<input required placeholder="Örn: Bugün 7. derste zümre toplantısı vardır." value=${newAnn.title} onInput=${e => setNewAnn(x => ({ ...x, title: e.target.value }))} /></label>
+            <label>Başlangıç<input type="date" required value=${newAnn.start_date} onChange=${e => setNewAnn(x => ({ ...x, start_date: e.target.value, end_date: x.end_date < e.target.value ? e.target.value : x.end_date }))} /></label>
+            <label>Bitiş<input type="date" required value=${newAnn.end_date} onChange=${e => setNewAnn(x => ({ ...x, end_date: e.target.value }))} /></label>
+          </div>
+          <div class="row end"><button class="sm primary">${ic('plus', 14)} Duyuru Ekle</button></div>
+        </form>
+        ${anns.length > 0 && html`<div class="pay-box">
+          ${anns.map(a => html`<div class="pay-line" key=${a.id}>
+            <span class="mono small mute">${a.start_date} → ${a.end_date}</span>
+            <b>${a.title}</b>
+            <button type="button" class="sm danger" onClick=${() => delAnnouncement(a.id)}>Sil</button>
+          </div>`)}
+        </div>`}
+      </div>
     </div>
 
     <div class="card stack">
