@@ -326,7 +326,7 @@ export function formatWhatsAppText(dayData, opts = {}) {
   lines.push('');
   if (rows.length) {
     for (const r of rows) {
-      lines.push(`• ${r.period}. ders | *${r.class_name}* → ${r.assigned_teacher_name}`);
+      lines.push(`• *${r.period}. Ders* | *${r.class_name}* → ${r.assigned_teacher_name}`);
     }
   } else {
     lines.push('• Görevlendirme bulunmuyor.');
@@ -354,8 +354,6 @@ export function formatWhatsAppText(dayData, opts = {}) {
 export function buildPersonalMessages(dayData) {
   const wm = isWatermarked(dayData);
   const dateLabel = formatDateTr(dayData.date).card;
-  const bellList = (dayData.day === 5 ? dayData.org?.settings?.bellSchedule?.fri : dayData.org?.settings?.bellSchedule?.mon_thu) || [];
-  const bellMap = new Map(bellList.map(b => [+b.period, `${b.start}–${b.end}`]));
   const byTeacher = new Map();
 
   const ensure = (tid, name, phone) => {
@@ -384,19 +382,18 @@ export function buildPersonalMessages(dayData) {
       const msg = [];
       if (wm) msg.push('⚠️ *[DENEME SÜRÜMÜ — DersNöbet]*');
       msg.push(`Sayın *${entry.name}*,`);
-      msg.push(`*${dateLabel}* tarihli görevlendirmeniz:`);
+      msg.push(`*${dateLabel}* günü görevlendirmeniz:`);
       if (entry.lessons.length) {
         msg.push('');
         for (const l of entry.lessons) {
-          const bt = bellMap.get(+l.period);
-          const kind = l.paid === 0 ? ' (Gözetim)' : ' (Ek Ders)';
-          msg.push(`• ${l.period}. ders${bt ? ` (${bt})` : ''} — *${l.class_name}*${l.subject_code ? ` ${l.subject_code}` : ''}${kind}`);
+          const detail = [l.subject_code, l.paid === 0 ? 'Gözetim' : 'Ek Ders'].filter(Boolean).join(' · ');
+          msg.push(`• *${l.period}. Dersiniz* — *${l.class_name}* (${detail})`);
         }
       }
       if (entry.duties.length) {
         msg.push('');
         for (const d of entry.duties) {
-          msg.push(`• Yedek Nöbet: *${d.location}* (${d.absent_teacher_name} yerine)`);
+          msg.push(`• Yedek Nöbetiniz: *${d.location}* (${d.absent_teacher_name} yerine)`);
         }
       }
       if (dayData.org?.name) msg.push('', dayData.org.name);
@@ -455,7 +452,7 @@ export function printOfficialSheet(dayData) {
   <table>
     <thead><tr><th style="width:36px">S.No</th><th style="width:52px">Ders</th><th style="width:70px">Sınıf</th><th>Görevlendirilen Öğretmen</th><th>Gelmeyen Öğretmen / Nedeni</th><th style="width:74px">Nitelik</th><th style="width:110px">İmza</th></tr></thead>
     <tbody>
-      ${rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.period)}.</td><td>${esc(r.class_name)}</td><td>${esc(r.assigned_teacher_name)}</td><td>${esc(r.absent_teacher_name)} (${esc(r.absent_reason || 'İzinli')})</td><td>${r.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td><td>&nbsp;</td></tr>`).join('') : '<tr><td colspan="7" style="text-align:center">Görevlendirme bulunmuyor.</td></tr>'}
+      ${rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.period)}. Ders</td><td>${esc(r.class_name)}</td><td>${esc(r.assigned_teacher_name)}</td><td>${esc(r.absent_teacher_name)} (${esc(r.absent_reason || 'İzinli')})</td><td>${r.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td><td>&nbsp;</td></tr>`).join('') : '<tr><td colspan="7" style="text-align:center">Görevlendirme bulunmuyor.</td></tr>'}
     </tbody>
   </table>
   ${dutySubs.length ? `<h3>Yedek Nöbet Görevlendirmeleri</h3><table><thead><tr><th>Nöbet Yeri</th><th>Asıl Nöbetçi</th><th>Görevlendirilen Yedek Nöbetçi</th><th style="width:120px">İmza</th></tr></thead><tbody>${dutySubs.map(d => `<tr><td>${esc(d.location)}</td><td>${esc(d.absent_teacher_name)}</td><td>${esc(d.substitute_teacher_name)}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table>` : ''}
@@ -525,14 +522,12 @@ export function printTeacherSlips(dayData) {
   const org = dayData.org || {};
   const dInfo = formatDateTr(dayData.date);
   const msgs = buildPersonalMessages(dayData);
-  const bellList = (dayData.day === 5 ? org.settings?.bellSchedule?.fri : org.settings?.bellSchedule?.mon_thu) || [];
-  const bellMap = new Map(bellList.map(b => [+b.period, `${b.start}–${b.end}`]));
 
   const slipsHtml = msgs.length ? msgs.map(m => `<div class="slip">
     <div class="s-head"><strong>${esc(org.name || 'Okul Müdürlüğü')}</strong><span>${esc(dInfo.full)}</span></div>
     <div class="s-title">GÖREVLENDİRME TEBLİĞ FİŞİ — <strong>${esc(m.name)}</strong></div>
-    ${m.lessons.length ? `<table><thead><tr><th>Ders</th><th>Saat</th><th>Sınıf</th><th>Ders Kodu</th><th>Gelmeyen</th><th>Nitelik</th></tr></thead><tbody>
-      ${m.lessons.map(l => `<tr><td>${esc(l.period)}.</td><td>${esc(bellMap.get(+l.period) || '—')}</td><td><strong>${esc(l.class_name)}</strong></td><td>${esc(l.subject_code || '—')}</td><td>${esc(l.absent_teacher_name)}</td><td>${l.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td></tr>`).join('')}
+    ${m.lessons.length ? `<table><thead><tr><th>Ders</th><th>Sınıf</th><th>Ders Kodu</th><th>Gelmeyen</th><th>Nitelik</th></tr></thead><tbody>
+      ${m.lessons.map(l => `<tr><td><strong>${esc(l.period)}. Ders</strong></td><td><strong>${esc(l.class_name)}</strong></td><td>${esc(l.subject_code || '—')}</td><td>${esc(l.absent_teacher_name)}</td><td>${l.paid === 0 ? 'Gözetim' : 'Ek Ders'}</td></tr>`).join('')}
     </tbody></table>` : ''}
     ${m.duties.length ? `<div class="s-duty"><strong>Yedek Nöbet Görevi:</strong> ${m.duties.map(d => `${esc(d.location)} (${esc(d.absent_teacher_name)} yerine)`).join(' · ')}</div>` : ''}
     <p class="s-note">Yukarıda belirtilen ders saatlerinde ilgili sınıflarda müfredatı uygulayarak derse girmeniz / yedek nöbet görevini yürütmeniz hususunda gereğini rica ederim.</p>
